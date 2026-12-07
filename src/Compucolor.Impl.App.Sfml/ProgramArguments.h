@@ -1,18 +1,9 @@
 #pragma once
 
-#include <string>
-
-#include <Compucolor/App/TraceFilterConfig.h>
+#include <Compucolor/App/ProgramArguments.h>
 
 namespace Compucolor::Impl::App::Sfml
 {
-    struct ProgramArguments {
-        std::string traceJsonlPath;
-        std::string loadStatePath;
-        std::string replayBundlePath;
-        std::string recordReplayPath;
-        TraceFilterConfig traceFilters;
-    };
-
-    ProgramArguments ParseProgramArguments(int argc, const char** argv);
+    using Compucolor::Impl::App::ProgramArguments;
+    using Compucolor::Impl::App::ParseProgramArguments;
 }

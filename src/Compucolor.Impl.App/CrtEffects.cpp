@@ -1,8 +1,8 @@
-#include "CrtEffects.h"
+#include <Compucolor/App/CrtEffects.h>
 
 #include <algorithm>
 
-namespace Compucolor::Impl::App::Sfml
+namespace Compucolor::Impl::App
 {
     void BuildCrtVignetteMask(
         std::uint8_t* mask,

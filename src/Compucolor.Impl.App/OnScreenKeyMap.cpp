@@ -1,4 +1,4 @@
-#include "OnScreenKeyMap.h"
+#include <Compucolor/App/OnScreenKeyMap.h>
 
 #include <array>
 #include <cstddef>
@@ -6,10 +6,10 @@
 
 using Compucolor::Keyboard::CompucolorIIKey;
 
-using Compucolor::Impl::App::Sfml::OnScreenKey;
-using Compucolor::Impl::App::Sfml::OnScreenKeyRow;
-using Compucolor::Impl::App::Sfml::OnScreenKeyboardModel;
-using Compucolor::Impl::App::Sfml::OnScreenKeyboardSize;
+using Compucolor::Impl::App::OnScreenKey;
+using Compucolor::Impl::App::OnScreenKeyRow;
+using Compucolor::Impl::App::OnScreenKeyboardModel;
+using Compucolor::Impl::App::OnScreenKeyboardSize;
 
 namespace
 {
@@ -252,7 +252,7 @@ namespace
     }
 }
 
-namespace Compucolor::Impl::App::Sfml
+namespace Compucolor::Impl::App
 {
     const std::vector<OnScreenKeyRow>& OnScreenKeyRows(
         const OnScreenKeyboardModel model

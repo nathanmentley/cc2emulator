@@ -392,15 +392,23 @@ appImplDeps = [
 appSharedLib = static_library(
     'Compucolor.Impl.App',
     [
+        'src/Compucolor.Impl.App/AsciiKeyMap.cpp',
+        'src/Compucolor.Impl.App/Configuration.cpp',
+        'src/Compucolor.Impl.App/CrtEffects.cpp',
         'src/Compucolor.Impl.App/DebugDisassembler.cpp',
         'src/Compucolor.Impl.App/DebugHub.cpp',
         'src/Compucolor.Impl.App/DebugMonitor.cpp',
         'src/Compucolor.Impl.App/InputRecorder.cpp',
         'src/Compucolor.Impl.App/InputTimeline.cpp',
+        'src/Compucolor.Impl.App/JoystickMouseMapper.cpp',
         'src/Compucolor.Impl.App/JsonlDebugSink.cpp',
+        'src/Compucolor.Impl.App/OnScreenKeyMap.cpp',
+        'src/Compucolor.Impl.App/ProgramArguments.cpp',
         'src/Compucolor.Impl.App/ReplayBundle.cpp',
         'src/Compucolor.Impl.App/ReplayInputSink.cpp',
         'src/Compucolor.Impl.App/ReplayKeyNames.cpp',
+        'src/Compucolor.Impl.App/Settings.cpp',
+        'src/Compucolor.Impl.App/SoundSynth.cpp',
         'src/Compucolor.Impl.App/TraceFilterConfig.cpp'
     ],
     dependencies: [publicHeaderLib] + appImplDeps,
@@ -475,14 +483,7 @@ appSettingsTests = executable(
         'test/Compucolor.Impl.Tests.App/DebugHubTests.cpp',
         'test/Compucolor.Impl.Tests.App/JsonlDebugSinkTests.cpp',
         'test/Compucolor.Impl.Tests.App/ProgramArgumentsTests.cpp',
-        'test/Compucolor.Impl.Tests.App/TraceFilterConfigTests.cpp',
-        'src/Compucolor.Impl.App.Sfml/Settings.cpp',
-        'src/Compucolor.Impl.App.Sfml/AsciiKeyMap.cpp',
-        'src/Compucolor.Impl.App.Sfml/OnScreenKeyMap.cpp',
-        'src/Compucolor.Impl.App.Sfml/JoystickMouseMapper.cpp',
-        'src/Compucolor.Impl.App.Sfml/SoundSynth.cpp',
-        'src/Compucolor.Impl.App.Sfml/ProgramArguments.cpp',
-        'src/Compucolor.Impl.App.Sfml/CrtEffects.cpp'
+        'test/Compucolor.Impl.Tests.App/TraceFilterConfigTests.cpp'
     ],
     dependencies: [
         dependency('gtest'),
@@ -518,20 +519,12 @@ executable(
     'Compucolor.Impl.App.Sfml',
     [
         'src/Compucolor.Impl.App.Sfml/AudioOutput.cpp',
-        'src/Compucolor.Impl.App.Sfml/Configuration.cpp',
         'src/Compucolor.Impl.App.Sfml/Display.cpp',
         'src/Compucolor.Impl.App.Sfml/ErrorHandler.cpp',
         'src/Compucolor.Impl.App.Sfml/Gui.cpp',
         'src/Compucolor.Impl.App.Sfml/KeyboardTranslator.cpp',
         'src/Compucolor.Impl.App.Sfml/main.cpp',
-        'src/Compucolor.Impl.App.Sfml/Program.cpp',
-        'src/Compucolor.Impl.App.Sfml/ProgramArguments.cpp',
-        'src/Compucolor.Impl.App.Sfml/Settings.cpp',
-        'src/Compucolor.Impl.App.Sfml/AsciiKeyMap.cpp',
-        'src/Compucolor.Impl.App.Sfml/OnScreenKeyMap.cpp',
-        'src/Compucolor.Impl.App.Sfml/JoystickMouseMapper.cpp',
-        'src/Compucolor.Impl.App.Sfml/SoundSynth.cpp',
-        'src/Compucolor.Impl.App.Sfml/CrtEffects.cpp'
+        'src/Compucolor.Impl.App.Sfml/Program.cpp'
     ],
     # The static imgui-sfml subproject exports an IMGUI_API define that its
     # vendored header redefines. Undefine it for host sources so the header's
@@ -541,6 +534,33 @@ executable(
         sfmlGraphicsDep,
         dependency('sfml-audio'),
         imguiSfmlDep,
+        dependency('threads'),
+
+        publicHeaderLib,
+        appSharedDep
+    ],
+    install: true,
+    install_dir: install_prefix + '/bin'
+)
+
+gtkDep = dependency('gtk4')
+gstreamerDep = dependency('gstreamer-1.0')
+gstreamerAppDep = dependency('gstreamer-app-1.0')
+
+executable(
+    'Compucolor.Impl.App.Gtk',
+    [
+        'src/Compucolor.Impl.App.Gtk/AudioOutput.cpp',
+        'src/Compucolor.Impl.App.Gtk/Display.cpp',
+        'src/Compucolor.Impl.App.Gtk/Gui.cpp',
+        'src/Compucolor.Impl.App.Gtk/KeyboardTranslator.cpp',
+        'src/Compucolor.Impl.App.Gtk/main.cpp',
+        'src/Compucolor.Impl.App.Gtk/Program.cpp'
+    ],
+    dependencies: [
+        gtkDep,
+        gstreamerDep,
+        gstreamerAppDep,
         dependency('threads'),
 
         publicHeaderLib,
@@ -570,6 +590,7 @@ configure_file(
 
 install_data('data/app.config', install_dir: install_prefix)
 install_data('data/cc2_emu.sh', install_dir: install_prefix, install_mode: 'rwxr--r--')
+install_data('data/cc2_emu2.sh', install_dir: install_prefix, install_mode: 'rwxr--r--')
 install_data('data/cc2_replay.sh', install_dir: install_prefix, install_mode: 'rwxr--r--')
 
 install_subdir('include', install_dir: install_prefix)

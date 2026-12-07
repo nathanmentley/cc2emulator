@@ -1,10 +1,10 @@
-#include "Settings.h"
+#include <Compucolor/App/Settings.h>
 
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 
-using Compucolor::Impl::App::Sfml::Settings;
+using Compucolor::Impl::App::Settings;
 
 Settings::Settings():
     _data{

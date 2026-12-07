@@ -1,12 +1,12 @@
-#include "Configuration.h"
+#include <Compucolor/App/Configuration.h>
 
-Compucolor::Impl::App::Sfml::Configuration::Configuration():
+Compucolor::Impl::App::Configuration::Configuration():
     _data(std::map<std::string, std::string>())
 {
     LoadFile("app.config");
 }
 
-void Compucolor::Impl::App::Sfml::Configuration::LoadFile(const std::string& filename)
+void Compucolor::Impl::App::Configuration::LoadFile(const std::string& filename)
 {
     if (std::ifstream file(filename); file.is_open())
     {
@@ -29,7 +29,7 @@ void Compucolor::Impl::App::Sfml::Configuration::LoadFile(const std::string& fil
     }
 }
 
-std::optional<std::string> Compucolor::Impl::App::Sfml::Configuration::GetSetting(const std::string key)
+std::optional<std::string> Compucolor::Impl::App::Configuration::GetSetting(const std::string key)
 {
     if(_data.contains(key))
     {

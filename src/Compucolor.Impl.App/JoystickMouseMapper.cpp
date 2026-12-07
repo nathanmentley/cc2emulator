@@ -1,11 +1,11 @@
-#include "JoystickMouseMapper.h"
+#include <Compucolor/App/JoystickMouseMapper.h>
 
 #include <algorithm>
 #include <cmath>
 
-using Compucolor::Impl::App::Sfml::JoystickMouseMapper;
-using Compucolor::Impl::App::Sfml::NormalizedScreenViewport;
-using Compucolor::Impl::App::Sfml::ScreenViewport;
+using Compucolor::Impl::App::JoystickMouseMapper;
+using Compucolor::Impl::App::NormalizedScreenViewport;
+using Compucolor::Impl::App::ScreenViewport;
 using Compucolor::Joystick::JoystickState;
 
 namespace
@@ -14,7 +14,7 @@ namespace
     constexpr float MaximumDac = 255.f;
 }
 
-ScreenViewport Compucolor::Impl::App::Sfml::LetterboxViewport(
+ScreenViewport Compucolor::Impl::App::LetterboxViewport(
     const int windowWidth,
     const int windowHeight
 ) noexcept
@@ -38,7 +38,7 @@ ScreenViewport Compucolor::Impl::App::Sfml::LetterboxViewport(
     return { 0.f, (height - screenHeight) / 2.f, width, screenHeight };
 }
 
-NormalizedScreenViewport Compucolor::Impl::App::Sfml::NormalizedLetterboxViewport(
+NormalizedScreenViewport Compucolor::Impl::App::NormalizedLetterboxViewport(
     const int windowWidth,
     const int windowHeight
 ) noexcept

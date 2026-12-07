@@ -1,9 +1,9 @@
-#include "AsciiKeyMap.h"
+#include <Compucolor/App/AsciiKeyMap.h>
 
 using Compucolor::Keyboard::CompucolorIIKey;
 
-using Compucolor::Impl::App::Sfml::AsciiKeyMap;
-using Compucolor::Impl::App::Sfml::KeyChord;
+using Compucolor::Impl::App::AsciiKeyMap;
+using Compucolor::Impl::App::KeyChord;
 
 std::optional<KeyChord> AsciiKeyMap::Lookup(const char character)
 {

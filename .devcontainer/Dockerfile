@@ -23,6 +23,10 @@ RUN dnf -y update && \
         \
         boost-devel \
         \
+        gtk4-devel \
+        gstreamer1-devel \
+        gstreamer1-plugins-base-devel \
+        \
         gtest-devel \
         gmock-devel \
         \

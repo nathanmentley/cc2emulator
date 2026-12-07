@@ -1,10 +1,10 @@
 
-#include "SoundSynth.h"
+#include <Compucolor/App/SoundSynth.h>
 
 #include <algorithm>
 #include <cmath>
 
-using Compucolor::Impl::App::Sfml::SoundSynth;
+using Compucolor::Impl::App::SoundSynth;
 
 SoundSynth::SoundSynth(
     const unsigned int sampleRate,

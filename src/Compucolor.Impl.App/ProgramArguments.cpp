@@ -1,4 +1,4 @@
-#include "ProgramArguments.h"
+#include <Compucolor/App/ProgramArguments.h>
 
 #include <stdexcept>
 #include <string>
@@ -22,8 +22,8 @@ namespace
     }
 }
 
-Compucolor::Impl::App::Sfml::ProgramArguments
-Compucolor::Impl::App::Sfml::ParseProgramArguments(const int argc, const char** argv)
+Compucolor::Impl::App::ProgramArguments
+Compucolor::Impl::App::ParseProgramArguments(const int argc, const char** argv)
 {
     ProgramArguments arguments;
     std::vector<std::string> filterSpecs;
