@@ -37,6 +37,14 @@ Most keys are translated into Compucolor key presses. The emulator uses a US-lay
 
 If the PC layout differs from US, the character-based mapping may not match the printed symbols. Every `Alt` keydown, keyup and Alt chord is consumed by the host UI, including unbound chords. While ImGui needs the keyboard (for example, when typing in Preferences), shortcuts are suppressed but the Alt event is still swallowed.
 
+### On-screen keyboard
+
+View → **On-screen Keyboard** (`Alt`+`K`) opens a clickable key panel. Its **Model** combo selects a `basic`, `enhanced` or `deluxe` physical keyboard layout; less capable layouts hide keys that were not fitted to that machine. Its **Size** combo selects `small`, `medium` or `large` buttons. Caps Lock, Repeat, Shift and Control are latches: click once to hold the key and click again to release it. Other keys tap on click. Panel clicks are injected through the same emulated-key path as host keystrokes and are captured by replay recording. Latches are released when the panel closes or the window loses focus.
+
+### Joystick
+
+Machine → **Joystick (mouse)** (`Alt`+`J`) enables an optional third-party joystick add-on. It is off by default so the stock machine behaves as before. While enabled, the mouse position within the emulated 384×256 screen maps to the joystick X/Y DAC values, and holding the left mouse button produces FIRE. The mapping uses ccemu's rounding: the last whole pixel inside the canvas maps to 254/1, while the canvas boundary maps to 255/0. Mouse movement in letterbox bars is clamped to the screen edge. The add-on is disabled during replay and while ImGui owns the mouse; FIRE is released on every gate transition so it cannot get stuck. Only `x`, `y` and `fire` are stored in save state; the enabled flag is a host preference.
+
 ### Hotkeys
 
 | Keys | Action |
@@ -46,6 +54,8 @@ If the PC layout differs from US, the character-based mapping may not match the 
 | `Alt`+`S` | Toggle smooth scaling |
 | `Alt`+`Shift`+`F` | Toggle CRT effects |
 | `Alt`+`A` | Toggle SoundWare audio |
+| `Alt`+`J` | Toggle joystick emulation |
+| `Alt`+`K` | Show/hide the on-screen keyboard |
 | `Alt`+`M` | Show/hide the menu |
 | `Alt`+`P` | Save a screenshot |
 | `Alt`+`Shift`+`S` | Save state… (opens the file browser) |
@@ -68,7 +78,7 @@ The menu bar scales with window height and overlays the top of the window; it is
 
 ### File
 
-- **Save State…** / **Load State…** — open the built-in JSON file browser to choose where to write/read emulator state. The chosen path is remembered in `state_path` for the next browser session. State includes CPU, memory, both drives, keyboard, display, timers and machine configuration.
+- **Save State…** / **Load State…** — open the built-in JSON file browser to choose where to write/read emulator state. The chosen path is remembered in `state_path` for the next browser session. State includes CPU, memory, both drives, keyboard, display, timers, machine configuration and joystick position/fire; the joystick enabled flag is a host preference and is not saved.
 - **Start Replay Recording…** — opens a save browser for a `.cc2replay.json` path, then captures the current state and starts recording emulated key down/up events. A `REC` chip appears in the menu bar.
 - **Stop Replay Recording** — writes the bundle to the chosen path immediately. Enabled only while recording. Quitting while still recording also writes the bundle.
 - **Mount Disk A/B…** — opens the built-in `.ccvf` browser. If the current disk has unsaved changes, you can save, discard or cancel first.
@@ -86,13 +96,14 @@ The file browser starts in the last used disk directory, otherwise `disks/`, oth
 - **Hard Reset** — also reloads the selected system ROM and clears the BASIC power-up flag for a cold start. Changing the ROM version performs a hard reset.
 - **Pause** — stops CPU stepping; pending resets are still applied.
 - **Real Speed** — when enabled (default), the CPU is paced to roughly 2 MHz with a 50 ms catch-up cap. When disabled, it runs in fast-forward bursts.
+- **Joystick (mouse)** — enables or disables the optional joystick add-on (default off). See [Joystick](#joystick) above.
 
 ### Debug
 
 - **Record trace** — toggles the master recording gate for CPU instructions, I/O-port accesses and the optional JSONL sink. Recording is off by default unless `--trace-jsonl` was supplied; each in-memory buffer keeps the most recent 512 events.
 - **CPU** — shows the current register/flag snapshot, emulated time, the decoded instruction at PC, and Pause/Resume/Reset and Hard Reset buttons.
 - **Memory** — a compact hexadecimal viewer/editor showing 64 bytes at a time. Enter a hexadecimal address (or use the ±64 buttons) to move the view; byte cells are editable only while the machine is paused. `0x0000–0x3FFF` is ROM, `0x6000–0x6FFF` aliases video RAM at `0x7000–0x7FFF`.
-- **Ports** — shows recorded reads and writes with PC, port number, value, bit pattern and decoded device (TMS5501, SMC5027, CRT timing PROM or unmapped). Its **Filters** section can limit events by port range and to reads or writes.
+- **Ports** — shows recorded reads and writes with PC, port number, value, bit pattern and decoded device (TMS5501, SMC5027, joystick, CRT timing PROM or unmapped). A live joystick line shows the current X/Y DAC values and FIRE state whether or not trace recording is armed; port events themselves appear only when the emulated program executes `IN` from that port. Its **Filters** section can limit events by port range and to reads or writes.
 - **Trace** — shows recorded instruction events with sequence number, PC, raw opcode bytes, decoded mnemonic, cycle count and flags. Its **Filters** section can limit events by PC range and by a case-insensitive substring of the mnemonic (for example `MVI` or `CALL`).
 - **TMS5501** — shows the chip status byte, interrupt mask/pending bits, the next RST vector, five timer counters, serial data registers, decoded select lines, audio TXD level and the discrete outport.
 - **SMC5027** — shows cursor X/Y, the first visible display row and a 32-row scroll-origin ruler.
@@ -145,7 +156,7 @@ Start the GUI from a bundle with:
 ./dist/cc2_emu.sh --replay-bundle replay.cc2replay.json
 ```
 
-The GUI loads the bundle state after the machine starts and applies input on 1 ms tick boundaries through the same keyboard path used by live input. While replay is active, live keyboard input is ignored so the playback cannot be contaminated; normal input resumes automatically when the replay reaches its stop time. Host controls, menus and Pause/Resume still work. A `REPLAY` chip appears in the menu bar, and **Debug → Replay Status** reports current/next/stop times in emulated microseconds. This mode is for visual confirmation; use `Compucolor.Impl.App.Headless` when exact state hashes or trace comparisons matter.
+The GUI loads the bundle state after the machine starts and applies input on 1 ms tick boundaries through the same keyboard path used by live input. While replay is active, live keyboard and joystick input are ignored so the playback cannot be contaminated; normal input resumes automatically when the replay reaches its stop time. Host controls, menus and Pause/Resume still work. A `REPLAY` chip appears in the menu bar, and **Debug → Replay Status** reports current/next/stop times in emulated microseconds. This mode is for visual confirmation; use `Compucolor.Impl.App.Headless` when exact state hashes or trace comparisons matter.
 
 `--load-state <path>` starts the GUI from a saved state without replaying input. It is rejected together with `--replay-bundle`.
 
@@ -160,7 +171,7 @@ The GUI loads the bundle state after the machine starts and applies input on 1 m
   --trace-jsonl trace.jsonl \
   --trace-filter instr:text=MOV
 ./dist/cc2_replay.sh --bundle replay.cc2replay.json \
-  --expected-state-hash ea9677ef6c0a044abdf846275cf992384c68744124fa3d4ea4fe59d475019553
+  --expected-state-hash 1b828c0f66ecbc785617b75afac4d200aad6b708abd34320a2e1ac93ce3ffb4f
 ```
 
 Both `--flag value` and `--flag=value` forms are accepted. A version 1 bundle is JSON with `version`, optional `createdBy`, the complete saved `state`, a time-sorted `input` array and `stop.emulatedNanoseconds`. Each input entry is `{"t": <emulated nanoseconds>, "key": "<CompucolorIIKey name>", "down": true|false}`. Names are exact `CompucolorIIKey` enum names such as `A`, `Shift`, `F1` and `CurUp`.
@@ -190,24 +201,27 @@ Settings live in `$XDG_CONFIG_HOME/cc2emu/settings.config`, otherwise `$HOME/.co
 | `window_scale` | `4` | 384×256 × scale, clamped to 1–8 |
 | `fullscreen` | `false` | Use the desktop video mode |
 | `smooth_scaling` | `false` | Texture smoothing for the emulated frame |
-| `crt_effects` | `false` | Master switch for the CRT post-process |
+| `crt_effects` | `true` | Master switch for the CRT post-process |
 | `crt_scanlines` | `true` | Darken alternating source rows |
 | `crt_fuzz` | `true` | Animated low-amplitude luminance grain |
 | `crt_vignette` | `true` | Darken the corners and edges of the emulated screen |
 | `crt_glow` | `true` | Bleed bright pixels into their neighbours |
-| `crt_scanline_intensity` | `35` | Scanline strength, clamped to 0–100 |
-| `crt_fuzz_intensity` | `35` | Fuzz strength, clamped to 0–100 |
-| `crt_vignette_intensity` | `35` | Vignette strength, clamped to 0–100 |
-| `crt_glow_intensity` | `35` | Phosphor glow strength, clamped to 0–100 |
-| `theme` | `0` | Palette index 0–9: Standard, Synthwave, Gruvbox, WarmRetro, Amber Terminal, Green Phosphor, Commodore 64, CGA, Solarized Dark, Nord |
+| `crt_scanline_intensity` | `6` | Scanline strength, clamped to 0–100 |
+| `crt_fuzz_intensity` | `25` | Fuzz strength, clamped to 0–100 |
+| `crt_vignette_intensity` | `12` | Vignette strength, clamped to 0–100 |
+| `crt_glow_intensity` | `63` | Phosphor glow strength, clamped to 0–100 |
+| `theme` | `3` | Palette index 0–9: Standard, Synthwave, Gruvbox, WarmRetro, Amber Terminal, Green Phosphor, Commodore 64, CGA, Solarized Dark, Nord |
 | `charset` | `standard` | `lowercase` selects the alternate font ROM |
 | `rom_version` | `v8.79` | `v6.78` is the other supported value |
 | `speed_regulated` | `true` | Real-speed pacing |
+| `joystick_enabled` | `false` | Optional mouse-driven joystick add-on |
+| `onscreen_keyboard_model` | `deluxe` | `basic`, `enhanced` or `deluxe` key layout |
+| `onscreen_keyboard_size` | `medium` | `small`, `medium` or `large` keys |
 | `disk_a_path` | `disks/chomp.ccvf` | Drive A image |
 | `disk_b_path` | `disks/life.ccvf` | Drive B image |
 | `last_disk_dir` | empty | Starting directory for the disk browser |
 | `sound_enabled` | `true` | SoundWare audio |
-| `sound_volume` | `100` | Volume, clamped to 0–100 |
+| `sound_volume` | `50` | Volume, clamped to 0–100 |
 
 The older `crt_intensity` key is ignored; use the four per-layer intensity keys instead.
 
@@ -215,7 +229,7 @@ The older `crt_intensity` key is ignored; use the four per-layer intensity keys 
 
 ## Disks
 
-The bundled `.ccvf` images are: `action_collection`, `action_soundware`, `airraid`, `blackjack`, `blank`, `chess`, `chip_33`, `chomp`, `cooltools`, `demonstration`, `hangman`, `life`, `lunar_lander`, `othello`, `sampler`, `sharks`, `startrek` and `swarms`. `chomp`, `demonstration` and `life` are writable. In `data/disks/`, only `action_soundware` is read-only; `meson install` currently installs all images writable by their owner. Use Save As if you want to preserve the original bundled image. Some titles in `action_collection` need the v8.79 ROM. Joystick games in the library cannot be controlled: there is no joystick emulation.
+The bundled `.ccvf` images are: `action_collection`, `action_soundware`, `airraid`, `blackjack`, `blank`, `chess`, `chip_33`, `chomp`, `cooltools`, `demonstration`, `hangman`, `life`, `lunar_lander`, `othello`, `sampler`, `sharks`, `startrek` and `swarms`. `chomp`, `demonstration` and `life` are writable. In `data/disks/`, only `action_soundware` is read-only; `meson install` currently installs all images writable by their owner. Use Save As if you want to preserve the original bundled image. Some titles in `action_collection` need the v8.79 ROM. Joystick-aware titles can be played by enabling Machine → Joystick (mouse); the add-on is off by default so stock-machine behavior is unchanged.
 
 A `.ccvf` image is a text file: optional `Label ...` lines, then `Track N` sections with 64-hex-character data lines (32 bytes per line). Each image contains 41 tracks of 10 sectors of 192 bytes.
 

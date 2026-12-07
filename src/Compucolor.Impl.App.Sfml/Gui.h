@@ -20,6 +20,7 @@
 #include <Compucolor/App/DebugHub.h>
 #include <Compucolor/App/DebugMonitor.h>
 #include "Display.h"
+#include "OnScreenKeyMap.h"
 #include <Compucolor/App/Replay/ReplayInputSink.h>
 #include "Settings.h"
 
@@ -87,6 +88,10 @@ namespace Compucolor::Impl::App::Sfml
             // True when a text field or popup should receive keyboard input.
             [[nodiscard]] bool WantsKeyboard() const;
 
+            // True when ImGui is interacting with the mouse. Live joystick
+            // input is suppressed while this is set so menu clicks do not fire.
+            [[nodiscard]] bool WantsMouse() const;
+
             // Closes immediately unless a disk has unsaved changes.
             void RequestQuit();
 
@@ -121,7 +126,12 @@ namespace Compucolor::Impl::App::Sfml
             void SetRealSpeed(bool enabled);
             void ToggleRealSpeed();
             void ToggleDiskPanel();
+            void SetJoystickEnabled(bool enabled);
+            void ToggleJoystick();
+            void SetJoystickReadout(std::uint8_t x, std::uint8_t y, bool fire) noexcept;
             void ToggleOnScreenKeyboard();
+            void SetOnScreenKeyboardModel(OnScreenKeyboardModel model);
+            void SetOnScreenKeyboardSize(OnScreenKeyboardSize size);
             void ResetOnScreenKeyboardModifiers();
             void ToggleTraceRecording();
             void ClearTraces();
@@ -172,6 +182,10 @@ namespace Compucolor::Impl::App::Sfml
             bool _replayRecording = false;
             Compucolor::Impl::App::Replay::ReplayProgress _replayProgress{};
             bool _debugRecording = false;
+
+            std::uint8_t _joystickReadoutX = 0;
+            std::uint8_t _joystickReadoutY = 255;
+            bool _joystickReadoutFire = false;
 
             DebugFilter _instructionFilter{};
             DebugFilter _portFilter{};

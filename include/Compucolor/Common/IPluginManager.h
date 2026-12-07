@@ -6,6 +6,7 @@
 #include <Compucolor/Common/IDisplay.h>
 #include <Compucolor/ICompucolorEmulator.h>
 #include <Compucolor/Intel8080/IIntel8080Emulator.h>
+#include <Compucolor/Joystick/IJoystickEmulator.h>
 #include <Compucolor/Logger/ILoggerProvider.h>
 #include <Compucolor/Logger/ILogger.h>
 #include <Compucolor/Crt/ICrtEmulator.h>
@@ -36,6 +37,7 @@ namespace Compucolor::Common
             virtual std::shared_ptr<Intel8080::IIntel8080Emulator> GetIntel8080() = 0;
             virtual std::shared_ptr<Memory::IMemory> GetMemory() = 0;
             virtual std::shared_ptr<Keyboard::IKeyboardEmulator> GetKeyboard() = 0;
+            virtual std::shared_ptr<Joystick::IJoystickEmulator> GetJoystick() = 0;
             virtual std::shared_ptr<Floppy::IFloppyEmulator> GetFloppyA() = 0;
             virtual std::shared_ptr<Floppy::IFloppyEmulator> GetFloppyB() = 0;
             virtual std::shared_ptr<Smc5027::ISmc5027Emulator> GetSmc5027() = 0;

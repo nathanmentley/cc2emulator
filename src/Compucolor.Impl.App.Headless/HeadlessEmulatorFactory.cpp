@@ -6,6 +6,7 @@
 #include "CrtEmulator.h"
 #include "FloppyEmulator.h"
 #include "Intel8080Emulator.h"
+#include "JoystickEmulator.h"
 #include "KeyboardEmulator.h"
 #include "Logger.h"
 #include "Smc5027Emulator.h"
@@ -43,6 +44,9 @@ Compucolor::Impl::App::Replay::CreateHeadlessMachine()
         std::make_shared<Compucolor::Impl::Intel8080::Intel8080Emulator>(memory);
     auto keyboard =
         std::make_shared<Compucolor::Impl::Keyboard::KeyboardEmulator>(logger);
+    // Leave the add-on disabled so replay hashes match stock-machine traces.
+    auto joystick =
+        std::make_shared<Compucolor::Impl::Joystick::JoystickEmulator>();
     auto floppyA =
         std::make_shared<Compucolor::Impl::Floppy::FloppyEmulator>(logger);
     auto floppyB =
@@ -74,6 +78,7 @@ Compucolor::Impl::App::Replay::CreateHeadlessMachine()
         floppyB,
         intel8080,
         keyboard,
+        joystick,
         memory,
         scheduler,
         smc5027,

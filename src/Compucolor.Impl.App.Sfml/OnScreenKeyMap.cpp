@@ -1,9 +1,15 @@
 #include "OnScreenKeyMap.h"
 
+#include <array>
+#include <cstddef>
+#include <utility>
+
 using Compucolor::Keyboard::CompucolorIIKey;
 
 using Compucolor::Impl::App::Sfml::OnScreenKey;
 using Compucolor::Impl::App::Sfml::OnScreenKeyRow;
+using Compucolor::Impl::App::Sfml::OnScreenKeyboardModel;
+using Compucolor::Impl::App::Sfml::OnScreenKeyboardSize;
 
 namespace
 {
@@ -163,13 +169,166 @@ namespace
 
         return rows;
     }
+
+    OnScreenKeyboardModel MinimumModel(const CompucolorIIKey key) noexcept
+    {
+        switch (key)
+        {
+            case CompucolorIIKey::F0:
+            case CompucolorIIKey::F1:
+            case CompucolorIIKey::F2:
+            case CompucolorIIKey::F3:
+            case CompucolorIIKey::F4:
+            case CompucolorIIKey::F5:
+            case CompucolorIIKey::F6:
+            case CompucolorIIKey::F7:
+            case CompucolorIIKey::F8:
+            case CompucolorIIKey::F9:
+            case CompucolorIIKey::F10:
+            case CompucolorIIKey::F11:
+            case CompucolorIIKey::F12:
+            case CompucolorIIKey::F13:
+            case CompucolorIIKey::F14:
+            case CompucolorIIKey::F15:
+                return OnScreenKeyboardModel::Deluxe;
+
+            case CompucolorIIKey::Inschar:
+            case CompucolorIIKey::Delline:
+            case CompucolorIIKey::Insline:
+            case CompucolorIIKey::Delchar:
+            case CompucolorIIKey::Insert:
+            case CompucolorIIKey::Delete:
+            case CompucolorIIKey::Black:
+            case CompucolorIIKey::Red:
+            case CompucolorIIKey::Green:
+            case CompucolorIIKey::Yellow:
+            case CompucolorIIKey::Blue:
+            case CompucolorIIKey::Magenta:
+            case CompucolorIIKey::Cyan:
+            case CompucolorIIKey::White:
+            case CompucolorIIKey::Num0:
+            case CompucolorIIKey::Num1:
+            case CompucolorIIKey::Num2:
+            case CompucolorIIKey::Num3:
+            case CompucolorIIKey::Num4:
+            case CompucolorIIKey::Num5:
+            case CompucolorIIKey::Num6:
+            case CompucolorIIKey::Num7:
+            case CompucolorIIKey::Num8:
+            case CompucolorIIKey::Num9:
+            case CompucolorIIKey::NumDash:
+            case CompucolorIIKey::NumSlash:
+            case CompucolorIIKey::NumPeriod:
+                return OnScreenKeyboardModel::Enhanced;
+
+            default:
+                return OnScreenKeyboardModel::Basic;
+        }
+    }
+
+    std::vector<OnScreenKeyRow> BuildFilteredRows(const OnScreenKeyboardModel model)
+    {
+        std::vector<OnScreenKeyRow> filtered;
+
+        for (const auto& row : BuildRows())
+        {
+            OnScreenKeyRow copy{ row.title, {} };
+
+            for (const auto& key : row.keys)
+            {
+                if (MinimumModel(key.key) <= model)
+                {
+                    copy.keys.push_back(key);
+                }
+            }
+
+            if (!copy.keys.empty())
+            {
+                filtered.push_back(std::move(copy));
+            }
+        }
+
+        return filtered;
+    }
 }
 
 namespace Compucolor::Impl::App::Sfml
 {
-    const std::vector<OnScreenKeyRow>& OnScreenKeyRows()
+    const std::vector<OnScreenKeyRow>& OnScreenKeyRows(
+        const OnScreenKeyboardModel model
+    )
     {
-        return BuildRows();
+        static const std::array<std::vector<OnScreenKeyRow>, 3> layouts = {
+            BuildFilteredRows(OnScreenKeyboardModel::Basic),
+            BuildFilteredRows(OnScreenKeyboardModel::Enhanced),
+            BuildFilteredRows(OnScreenKeyboardModel::Deluxe)
+        };
+
+        return layouts[static_cast<std::size_t>(model) - 1U];
+    }
+
+    OnScreenKeyboardModel ParseOnScreenKeyboardModel(const std::string& value) noexcept
+    {
+        if (value == "basic" || value == "standard")
+        {
+            return OnScreenKeyboardModel::Basic;
+        }
+
+        if (value == "enhanced" || value == "extended")
+        {
+            return OnScreenKeyboardModel::Enhanced;
+        }
+
+        return OnScreenKeyboardModel::Deluxe;
+    }
+
+    const char* OnScreenKeyboardModelName(const OnScreenKeyboardModel model) noexcept
+    {
+        switch (model)
+        {
+            case OnScreenKeyboardModel::Basic:
+                return "basic";
+
+            case OnScreenKeyboardModel::Enhanced:
+                return "enhanced";
+
+            case OnScreenKeyboardModel::Deluxe:
+                return "deluxe";
+        }
+
+        return "deluxe";
+    }
+
+    OnScreenKeyboardSize ParseOnScreenKeyboardSize(const std::string& value) noexcept
+    {
+        if (value == "small")
+        {
+            return OnScreenKeyboardSize::Small;
+        }
+
+        if (value == "large")
+        {
+            return OnScreenKeyboardSize::Large;
+        }
+
+        return OnScreenKeyboardSize::Medium;
+    }
+
+    const char* OnScreenKeyboardSizeName(const OnScreenKeyboardSize size) noexcept
+    {
+        switch (size)
+        {
+            case OnScreenKeyboardSize::Small:
+                return "small";
+
+            case OnScreenKeyboardSize::Medium:
+                return "medium";
+
+            case OnScreenKeyboardSize::Large:
+                return "large";
+        }
+
+        return "medium";
     }
 
     bool IsLatchedOnScreenModifier(const CompucolorIIKey key) noexcept

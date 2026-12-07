@@ -22,6 +22,9 @@ TEST(Settings, DefaultsAreProvided) {
     EXPECT_EQ(4, settings.GetInt("window_scale"));
     EXPECT_FALSE(settings.GetBool("fullscreen"));
     EXPECT_TRUE(settings.GetBool("speed_regulated"));
+    EXPECT_FALSE(settings.GetBool("joystick_enabled"));
+    EXPECT_EQ("deluxe", settings.GetString("onscreen_keyboard_model"));
+    EXPECT_EQ("medium", settings.GetString("onscreen_keyboard_size"));
     EXPECT_EQ("standard", settings.GetString("charset"));
     EXPECT_EQ("", settings.GetString("state_path"));
     EXPECT_TRUE(settings.GetBool("crt_effects"));

@@ -37,7 +37,7 @@ using Compucolor::Impl::App::TraceFilterConfig;
 namespace
 {
     constexpr char GoldenStateHash[] =
-        "ea9677ef6c0a044abdf846275cf992384c68744124fa3d4ea4fe59d475019553";
+        "1b828c0f66ecbc785617b75afac4d200aad6b708abd34320a2e1ac93ce3ffb4f";
 
     std::string ReadFile(const std::filesystem::path& path)
     {

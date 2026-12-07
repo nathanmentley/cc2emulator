@@ -25,6 +25,12 @@ namespace Compucolor
 
             virtual void OnKeyDown(Keyboard::CompucolorIIKey key) = 0;
 
+            // Optional third-party joystick add-on. Disabled ports behave like
+            // an unmapped 8080 read until the host opts in.
+            virtual void SetJoystickEnabled(bool enabled) = 0;
+
+            virtual void SetJoystickState(std::uint8_t x, std::uint8_t y, bool fire) = 0;
+
             // Warm reset keeps memory; hard reset also reloads the ROM and forces a cold start.
             // The request is applied on the next machine tick, never during a CPU step.
             virtual void Reset(bool hard) = 0;

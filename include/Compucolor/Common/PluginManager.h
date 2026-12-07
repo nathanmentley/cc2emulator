@@ -25,6 +25,7 @@ namespace Compucolor::Common
                 const std::string &memoryLibrary,
                 const std::string &schedulerLibrary,
                 const std::string &keyboardLibrary,
+                const std::string &joystickLibrary,
                 const std::string &floppyALibrary,
                 const std::string &floppyBLibrary,
                 const std::string &smc5027Library,
@@ -58,6 +59,11 @@ namespace Compucolor::Common
                 _keyboardPluginLoader(
                     std::make_shared<PluginLoader<Keyboard::IKeyboardEmulator>>(
                         keyboardLibrary
+                    )
+                ),
+                _joystickPluginLoader(
+                    std::make_shared<PluginLoader<Joystick::IJoystickEmulator>>(
+                        joystickLibrary
                     )
                 ),
                 _floppyAPluginLoader(
@@ -125,6 +131,10 @@ namespace Compucolor::Common
                 return _keyboardPluginLoader->Create(this);
             }
 
+            std::shared_ptr<Joystick::IJoystickEmulator> GetJoystick() override {
+                return _joystickPluginLoader->Create(this);
+            }
+
             std::shared_ptr<Floppy::IFloppyEmulator> GetFloppyA() override {
                 return _floppyAPluginLoader->Create(this);
             }
@@ -157,6 +167,7 @@ namespace Compucolor::Common
             std::shared_ptr<PluginLoader<Memory::IMemory>> _memoryPluginLoader;
             std::shared_ptr<PluginLoader<Scheduler::IScheduler>> _schedulerPluginLoader;
             std::shared_ptr<PluginLoader<Keyboard::IKeyboardEmulator>> _keyboardPluginLoader;
+            std::shared_ptr<PluginLoader<Joystick::IJoystickEmulator>> _joystickPluginLoader;
             std::shared_ptr<PluginLoader<Floppy::IFloppyEmulator>> _floppyAPluginLoader;
             std::shared_ptr<PluginLoader<Floppy::IFloppyEmulator>> _floppyBPluginLoader;
             std::shared_ptr<PluginLoader<Smc5027::ISmc5027Emulator>> _smc5027PluginLoader;

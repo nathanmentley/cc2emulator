@@ -47,6 +47,7 @@ TEST(Hotkeys, MatchRequiresExactShiftState) {
     EXPECT_EQ(MatchHotkey(sf::Keyboard::Key::S, true), HotkeyAction::SaveState);
     EXPECT_EQ(MatchHotkey(sf::Keyboard::Key::Q, false), std::nullopt);
     EXPECT_EQ(MatchHotkey(sf::Keyboard::Key::Q, true), HotkeyAction::Quit);
+    EXPECT_EQ(MatchHotkey(sf::Keyboard::Key::J, false), HotkeyAction::Joystick);
 }
 
 TEST(Hotkeys, AltKeysAreRecognizedAsTheHostModifier) {

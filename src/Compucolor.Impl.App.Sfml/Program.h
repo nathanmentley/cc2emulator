@@ -25,6 +25,7 @@
 #include "Display.h"
 #include <Compucolor/App/JsonlDebugSink.h>
 #include "Gui.h"
+#include "JoystickMouseMapper.h"
 #include <Compucolor/App/Replay/InputRecorder.h>
 #include "KeyboardTranslator.h"
 #include "ProgramArguments.h"
@@ -74,6 +75,7 @@ namespace Compucolor::Impl::App::Sfml
             std::unique_ptr<Compucolor::CompucolorEmulatorProcessor> _emulator;
             std::unique_ptr<Gui> _gui;
             std::unique_ptr<KeyboardTranslator> _keyboardTranslator;
+            mutable JoystickMouseMapper _joystickMapper;
 
             // Emulated keys currently held by each physical key.
             mutable std::map<sf::Keyboard::Key, std::vector<EmulatedKey>> _pressedKeys;
@@ -93,6 +95,12 @@ namespace Compucolor::Impl::App::Sfml
                 _oneShotKeyPressTimes;
 
             void ProcessEvent(const sf::Event& event) const;
+
+            // Publishes the mouse-driven joystick state unless replay or ImGui
+            // owns the mouse. Releasing on every gate transition avoids stuck FIRE.
+            void UpdateJoystick() const;
+
+            [[nodiscard]] bool CanUseJoystickMouse() const;
 
             std::string RequireSetting(const std::string& key) const;
 

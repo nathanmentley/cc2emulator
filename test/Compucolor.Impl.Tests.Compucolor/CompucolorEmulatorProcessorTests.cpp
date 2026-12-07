@@ -33,6 +33,13 @@ namespace
             MOCK_METHOD(void, LoadState, (std::shared_ptr<boost::json::value> state), (override));
             MOCK_METHOD(void, OnKeyUp, (Compucolor::Keyboard::CompucolorIIKey key), (override));
             MOCK_METHOD(void, OnKeyDown, (Compucolor::Keyboard::CompucolorIIKey key), (override));
+            MOCK_METHOD(void, SetJoystickEnabled, (bool enabled), (override));
+            MOCK_METHOD(
+                void,
+                SetJoystickState,
+                (std::uint8_t x, std::uint8_t y, bool fire),
+                (override)
+            );
             MOCK_METHOD(void, Reset, (bool hard), (override));
             MOCK_METHOD(void, Pause, (), (override));
             MOCK_METHOD(void, Resume, (), (override));
@@ -179,4 +186,16 @@ TEST(CompucolorEmulatorProcessorTests, LoadStateReadsFromNamedPath)
 
     std::error_code removeError;
     std::filesystem::remove(path, removeError);
+}
+
+TEST(CompucolorEmulatorProcessorTests, JoystickCallsAreForwarded)
+{
+    auto emulator = std::make_shared<NiceMock<FakeEmulator>>();
+    CompucolorEmulatorProcessor processor(emulator);
+
+    EXPECT_CALL(*emulator, SetJoystickEnabled(true)).Times(1);
+    EXPECT_CALL(*emulator, SetJoystickState(10, 250, true)).Times(1);
+
+    processor.SetJoystickEnabled(true);
+    processor.SetJoystickState(10, 250, true);
 }

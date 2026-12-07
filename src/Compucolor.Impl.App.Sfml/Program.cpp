@@ -62,6 +62,7 @@ Program::Program(ProgramArguments arguments):
             RequireSetting("memory_impl"),
             RequireSetting("scheduler_impl"),
             RequireSetting("keyboard_impl"),
+            RequireSetting("joystick_impl"),
             RequireSetting("floppyA_impl"),
             RequireSetting("floppyB_impl"),
             RequireSetting("smc5027_impl"),
@@ -199,6 +200,8 @@ void Program::RecreateWindow() const
     // A recreated window may lose keyboard focus.
     // Release all physical keys before replacing the window.
     ReleaseAllKeys();
+    _joystickMapper.ReleaseFire();
+    UpdateJoystick();
 
     // ImGui holds GL resources tied to the old window context.
     _gui->Shutdown();
@@ -325,6 +328,10 @@ void Program::DispatchHotkey(const HotkeyAction action) const
 
         case HotkeyAction::OnScreenKeyboard:
             _gui->ToggleOnScreenKeyboard();
+            return;
+
+        case HotkeyAction::Joystick:
+            _gui->ToggleJoystick();
             return;
 
         case HotkeyAction::TraceRecording:
@@ -588,6 +595,34 @@ void Program::PressChord(
     PressPhysicalKeys(physical, std::move(keys));
 }
 
+bool Program::CanUseJoystickMouse() const
+{
+    return _settings->GetBool("joystick_enabled") &&
+        !_replaySink->IsActive() &&
+        !_gui->WantsMouse();
+}
+
+void Program::UpdateJoystick() const
+{
+    if (!CanUseJoystickMouse())
+    {
+        _joystickMapper.ReleaseFire();
+        _emulator->SetJoystickState(0, 255, false);
+        _gui->SetJoystickReadout(0, 255, false);
+        return;
+    }
+
+    const auto size = _window->getSize();
+    const auto viewport = Compucolor::Impl::App::Sfml::LetterboxViewport(
+        static_cast<int>(size.x),
+        static_cast<int>(size.y)
+    );
+    const auto state = _joystickMapper.Sample(viewport);
+
+    _emulator->SetJoystickState(state.x, state.y, state.fire);
+    _gui->SetJoystickReadout(state.x, state.y, state.fire);
+}
+
 void Program::ProcessEvent(const Event& event) const
 {
     _gui->ProcessEvent(event);
@@ -595,6 +630,8 @@ void Program::ProcessEvent(const Event& event) const
     if (event.is<Event::Closed>())
     {
         ReleaseAllKeys();
+        _joystickMapper.ReleaseFire();
+        UpdateJoystick();
         _gui->RequestQuit();
         return;
     }
@@ -604,6 +641,8 @@ void Program::ProcessEvent(const Event& event) const
     if (event.is<Event::FocusLost>())
     {
         ReleaseAllKeys();
+        _joystickMapper.ReleaseFire();
+        UpdateJoystick();
         return;
     }
 
@@ -683,6 +722,52 @@ void Program::ProcessEvent(const Event& event) const
         // Only release keys that we actually forwarded on KeyPressed.
         // This also works if the GUI has since taken keyboard focus.
         ReleasePhysicalKey(released->code);
+
+        return;
+    }
+
+    if (event.is<Event::MouseMoved>())
+    {
+        // Track the pointer while the UI is open, but never feed replay. The
+        // state is only published by UpdateJoystick() when capture allows it.
+        if (_settings->GetBool("joystick_enabled") && !_replaySink->IsActive())
+        {
+            const auto* moved = event.getIf<Event::MouseMoved>();
+            _joystickMapper.SetPointer(moved->position.x, moved->position.y);
+        }
+
+        return;
+    }
+
+    if (event.is<Event::MouseButtonPressed>())
+    {
+        const auto* pressed = event.getIf<Event::MouseButtonPressed>();
+
+        if (pressed->button == sf::Mouse::Button::Left)
+        {
+            if (CanUseJoystickMouse())
+            {
+                _joystickMapper.SetFire(true);
+            }
+            else
+            {
+                _joystickMapper.ReleaseFire();
+            }
+        }
+
+        return;
+    }
+
+    if (event.is<Event::MouseButtonReleased>())
+    {
+        const auto* released = event.getIf<Event::MouseButtonReleased>();
+
+        if (released->button == sf::Mouse::Button::Left)
+        {
+            _joystickMapper.ReleaseFire();
+        }
+
+        return;
     }
 }
 
@@ -712,8 +797,9 @@ void Program::ApplyStartupReplayOptions()
             _arguments.replayBundlePath
         );
 
-        // Replay owns the keyboard from here on; don't leave held keys behind.
+        // Replay owns the keyboard and joystick from here on; don't leave held input behind.
         ReleaseAllKeys();
+        _joystickMapper.ReleaseFire();
 
         _emulator->LoadState(bundle.State());
         _replaySink->Start(
@@ -854,6 +940,7 @@ int Program::Run()
         }
 
         ReleaseStuckOneShotKeys();
+        UpdateJoystick();
 
         const auto progress = _replaySink->GetProgress();
 
@@ -878,6 +965,8 @@ int Program::Run()
 
     // Release keys before writing the bundle so held keys produce matching KeyUp events.
     ReleaseAllKeys();
+    _joystickMapper.ReleaseFire();
+    UpdateJoystick();
 
     if (_inputRecorder->IsRecording())
     {

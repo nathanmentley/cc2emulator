@@ -116,6 +116,16 @@ namespace Compucolor
                 _emulator->OnKeyDown(key);
             };
 
+            void SetJoystickEnabled(bool enabled)
+            {
+                _emulator->SetJoystickEnabled(enabled);
+            };
+
+            void SetJoystickState(std::uint8_t x, std::uint8_t y, bool fire)
+            {
+                _emulator->SetJoystickState(x, y, fire);
+            };
+
             void Reset(bool hard) { _emulator->Reset(hard); }
 
             void Pause() { _emulator->Pause(); }

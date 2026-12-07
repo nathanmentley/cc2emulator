@@ -27,7 +27,13 @@ using Compucolor::Keyboard::CompucolorIIKey;
 using Compucolor::Impl::App::Sfml::Gui;
 using Compucolor::Impl::App::Sfml::HotkeyAction;
 using Compucolor::Impl::App::Sfml::IsLatchedOnScreenModifier;
+using Compucolor::Impl::App::Sfml::OnScreenKeyboardModel;
+using Compucolor::Impl::App::Sfml::OnScreenKeyboardModelName;
+using Compucolor::Impl::App::Sfml::OnScreenKeyboardSize;
+using Compucolor::Impl::App::Sfml::OnScreenKeyboardSizeName;
 using Compucolor::Impl::App::Sfml::OnScreenKeyRows;
+using Compucolor::Impl::App::Sfml::ParseOnScreenKeyboardModel;
+using Compucolor::Impl::App::Sfml::ParseOnScreenKeyboardSize;
 using Compucolor::Impl::App::Sfml::ScaleHotkey;
 using Compucolor::Impl::App::Sfml::Shortcut;
 
@@ -293,6 +299,7 @@ void Gui::ApplyMachineSettings()
 {
     _emulator.SetLowercaseCharset(_settings->GetString("charset") == "lowercase");
     _emulator.SetSpeedRegulated(_settings->GetBool("speed_regulated"));
+    _emulator.SetJoystickEnabled(_settings->GetBool("joystick_enabled"));
 
     if (_settings->GetString("rom_version") == "v6.78")
     {
@@ -483,6 +490,29 @@ void Gui::ToggleDiskPanel()
     _showDiskPanel = !_showDiskPanel;
 }
 
+void Gui::SetJoystickEnabled(const bool enabled)
+{
+    _settings->SetBool("joystick_enabled", enabled);
+    _emulator.SetJoystickEnabled(enabled);
+    ShowStatus(std::string("Joystick emulation ") + (enabled ? "enabled" : "disabled"));
+}
+
+void Gui::ToggleJoystick()
+{
+    SetJoystickEnabled(!_settings->GetBool("joystick_enabled"));
+}
+
+void Gui::SetJoystickReadout(
+    const std::uint8_t x,
+    const std::uint8_t y,
+    const bool fire
+) noexcept
+{
+    _joystickReadoutX = x;
+    _joystickReadoutY = y;
+    _joystickReadoutFire = fire;
+}
+
 void Gui::ToggleOnScreenKeyboard()
 {
     if (_showKeyboardPanel)
@@ -491,6 +521,31 @@ void Gui::ToggleOnScreenKeyboard()
     }
 
     _showKeyboardPanel = !_showKeyboardPanel;
+}
+
+void Gui::SetOnScreenKeyboardModel(const OnScreenKeyboardModel model)
+{
+    if (ParseOnScreenKeyboardModel(_settings->GetString("onscreen_keyboard_model")) == model)
+    {
+        return;
+    }
+
+    // A key that disappears from the layout must not stay latched in the machine.
+    ResetOnScreenKeyboardModifiers();
+    _settings->SetString(
+        "onscreen_keyboard_model",
+        OnScreenKeyboardModelName(model)
+    );
+}
+
+void Gui::SetOnScreenKeyboardSize(const OnScreenKeyboardSize size)
+{
+    if (ParseOnScreenKeyboardSize(_settings->GetString("onscreen_keyboard_size")) == size)
+    {
+        return;
+    }
+
+    _settings->SetString("onscreen_keyboard_size", OnScreenKeyboardSizeName(size));
 }
 
 void Gui::ResetOnScreenKeyboardModifiers()
@@ -607,6 +662,11 @@ void Gui::ProcessEvent(const sf::Event& event)
 bool Gui::WantsKeyboard() const
 {
     return _ready && ImGui::GetIO().WantCaptureKeyboard;
+}
+
+bool Gui::WantsMouse() const
+{
+    return _ready && ImGui::GetIO().WantCaptureMouse;
 }
 
 void Gui::UpdateScale()
@@ -973,6 +1033,17 @@ void Gui::DrawMenu()
             SetRealSpeed(regulated);
         }
 
+        ImGui::Separator();
+
+        bool joystick = _settings->GetBool("joystick_enabled");
+        if (ImGui::MenuItem("Joystick (mouse)", Shortcut(HotkeyAction::Joystick), &joystick))
+        {
+            SetJoystickEnabled(joystick);
+        }
+
+        ImGui::SameLine();
+        HelpMarker("Third-party joystick add-on. Mouse X/Y map to the 0-255 DAC values and the left button is FIRE. Disabled by default; ignored during replay.");
+
         ImGui::EndMenu();
     }
 
@@ -1195,8 +1266,35 @@ void Gui::DrawOnScreenKeyboard()
         ImVec2(0.f, 0.f)
     );
 
-    constexpr int Columns = 8;
     constexpr ImGuiTableFlags TableFlags = ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoBordersInBody;
+
+    const auto keyboardModel = ParseOnScreenKeyboardModel(
+        _settings->GetString("onscreen_keyboard_model")
+    );
+    const auto keyboardSize = ParseOnScreenKeyboardSize(
+        _settings->GetString("onscreen_keyboard_size")
+    );
+
+    int columns = 8;
+    float fontScale = 1.f;
+
+    switch (keyboardSize)
+    {
+        case OnScreenKeyboardSize::Small:
+            columns = 10;
+            fontScale = 0.85f;
+            break;
+
+        case OnScreenKeyboardSize::Medium:
+            columns = 8;
+            fontScale = 1.f;
+            break;
+
+        case OnScreenKeyboardSize::Large:
+            columns = 6;
+            fontScale = 1.2f;
+            break;
+    }
 
     const auto emit = [this](const std::uint32_t source, const CompucolorIIKey key, const bool down) {
         if (_injectVirtualKey)
@@ -1214,16 +1312,34 @@ void Gui::DrawOnScreenKeyboard()
             ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing
         ))
     {
+        ImGui::SetWindowFontScale(fontScale);
+
+        int modelIndex = static_cast<int>(keyboardModel) - 1;
+        int sizeIndex = static_cast<int>(keyboardSize);
+
+        ImGui::SetNextItemWidth(110.f * _uiScale);
+        if (ImGui::Combo("Model", &modelIndex, "Basic\0Enhanced\0Deluxe\0"))
+        {
+            SetOnScreenKeyboardModel(static_cast<OnScreenKeyboardModel>(modelIndex + 1));
+        }
+
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(90.f * _uiScale);
+        if (ImGui::Combo("Size", &sizeIndex, "Small\0Medium\0Large\0"))
+        {
+            SetOnScreenKeyboardSize(static_cast<OnScreenKeyboardSize>(sizeIndex));
+        }
+
         ImGui::TextDisabled("Click a key to tap it. Latched modifiers stay down until clicked again.");
         ImGui::TextDisabled("Clicks are injected as real emulated key events and are captured by replay recording.");
 
-        for (const auto& row : OnScreenKeyRows())
+        for (const auto& row : OnScreenKeyRows(keyboardModel))
         {
             ImGui::SeparatorText(row.title);
 
             const std::string tableId = std::string("##OnScreenKeys") + std::to_string(rowIndex++);
 
-            if (!ImGui::BeginTable(tableId.c_str(), Columns, TableFlags))
+            if (!ImGui::BeginTable(tableId.c_str(), columns, TableFlags))
             {
                 continue;
             }
@@ -1232,7 +1348,7 @@ void Gui::DrawOnScreenKeyboard()
 
             for (const auto& entry : row.keys)
             {
-                ImGui::TableSetColumnIndex(static_cast<int>(buttonIndex % Columns));
+                ImGui::TableSetColumnIndex(static_cast<int>(buttonIndex % columns));
 
                 const bool latched = _latchedVirtualKeys.contains(entry.key);
                 const bool isLatch = IsLatchedOnScreenModifier(entry.key);
@@ -1280,7 +1396,7 @@ void Gui::DrawOnScreenKeyboard()
 
                 ++buttonIndex;
 
-                if (buttonIndex % Columns == 0)
+                if (buttonIndex % columns == 0)
                 {
                     ImGui::TableNextRow();
                 }
@@ -1441,6 +1557,15 @@ void Gui::DrawSettings()
 
         ImGui::SameLine();
         HelpMarker("Turn off to run the CPU as fast as possible.");
+
+        bool joystick = _settings->GetBool("joystick_enabled");
+        if (ImGui::Checkbox("Enable joystick (mouse)", &joystick))
+        {
+            SetJoystickEnabled(joystick);
+        }
+
+        ImGui::SameLine();
+        HelpMarker("Mouse X/Y map to the joystick DACs: left edge 0, right edge 255, top 255, bottom 0. The left mouse button is FIRE. Live input is ignored while replay is active.");
     }
 
     ImGui::End();
@@ -1478,6 +1603,7 @@ void Gui::DrawKeyHelp()
         ImGui::BulletText("%s: toggle real speed", Shortcut(HotkeyAction::RealSpeed));
         ImGui::BulletText("%s: show or hide the disk panel", Shortcut(HotkeyAction::DiskPanel));
         ImGui::BulletText("%s: show or hide the on-screen keyboard", Shortcut(HotkeyAction::OnScreenKeyboard));
+        ImGui::BulletText("%s: enable or disable joystick emulation", Shortcut(HotkeyAction::Joystick));
         ImGui::BulletText("%s: start or stop trace recording", Shortcut(HotkeyAction::TraceRecording));
         ImGui::BulletText("%s: clear traces", Shortcut(HotkeyAction::ClearTraces));
         ImGui::BulletText("%s: toggle the CPU debug window", Shortcut(HotkeyAction::CpuDebug));
@@ -1488,6 +1614,7 @@ void Gui::DrawKeyHelp()
 
         ImGui::SeparatorText("PC keys on the Compucolor");
         ImGui::BulletText("On-screen keyboard: mouse-driven access to every CC2 key, including unmapped ones");
+        ImGui::BulletText("Joystick: enable with %s; mouse X/Y and the left button drive the optional add-on", Shortcut(HotkeyAction::Joystick));
         ImGui::BulletText("Right Windows key: REPEAT; left Windows key: AUTO");
         ImGui::BulletText("Ctrl: CONTROL");
         ImGui::BulletText("Symbols follow the printed character, e.g. Shift+; is ':' and Shift+7 is '&'");
@@ -1521,6 +1648,7 @@ void Gui::DrawAbout()
         ImGui::BulletText("CRT controller with scroll, blink and plot characters");
         ImGui::BulletText("Two floppy drives with .ccvf disk images");
         ImGui::BulletText("Optional SoundWare add-on audio");
+        ImGui::BulletText("Optional third-party joystick add-on controlled by the mouse");
 
         ImGui::SeparatorText("Credits and references");
         // TextWrapped wraps to the current window width, which is unstable with
@@ -1919,6 +2047,16 @@ void Gui::DrawPortDebug()
         }
 
         _debug->SetPortFilter(_portFilter);
+
+        ImGui::TextDisabled(
+            "Live joystick: %s  X %02X (%3u)  Y %02X (%3u)  FIRE %s",
+            _settings->GetBool("joystick_enabled") ? "enabled" : "disabled",
+            static_cast<unsigned int>(_joystickReadoutX),
+            static_cast<unsigned int>(_joystickReadoutX),
+            static_cast<unsigned int>(_joystickReadoutY),
+            static_cast<unsigned int>(_joystickReadoutY),
+            _joystickReadoutFire ? "pressed" : "released"
+        );
 
         ImGui::TextDisabled("Newest first - %d entries buffered", 512);
 
@@ -2334,6 +2472,21 @@ const char* Gui::PortDevice(const uint8_t port)
     if (port <= 0x1F)
     {
         return "TMS5501";
+    }
+
+    if (port == 0x20 || port == 0xA0)
+    {
+        return "Joystick X";
+    }
+
+    if (port == 0x21 || port == 0xA1)
+    {
+        return "Joystick Y";
+    }
+
+    if (port == 0x30 || port == 0xB0)
+    {
+        return "Joystick status";
     }
 
     if (port >= 0x60 && port <= 0x7F)

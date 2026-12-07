@@ -30,6 +30,7 @@ Compucolor::Impl::CompucolorII::CompucolorEmulator::CompucolorEmulator(
     std::shared_ptr<Floppy::IFloppyEmulator> floppyB,
     std::shared_ptr<Intel8080::IIntel8080Emulator> intel8080,
     std::shared_ptr<Keyboard::IKeyboardEmulator> keyboard,
+    std::shared_ptr<Joystick::IJoystickEmulator> joystick,
     std::shared_ptr<Memory::IMemory> memory,
     std::shared_ptr<Scheduler::IScheduler> scheduler,
     std::shared_ptr<Smc5027::ISmc5027Emulator> smc5027,
@@ -41,6 +42,7 @@ Compucolor::Impl::CompucolorII::CompucolorEmulator::CompucolorEmulator(
     _floppyB(std::move(floppyB)),
     _intel8080(std::move(intel8080)),
     _keyboard(std::move(keyboard)),
+    _joystick(std::move(joystick)),
     _memory(std::move(memory)),
     _scheduler(std::move(scheduler)),
     _smc5027(std::move(smc5027)),
@@ -61,7 +63,7 @@ Compucolor::Impl::CompucolorII::CompucolorEmulator::CompucolorEmulator(
         };
     }
 
-    _bus = std::make_shared<CompucolorIntel8080Bus>(_smc5027, _tms5501);
+    _bus = std::make_shared<CompucolorIntel8080Bus>(_smc5027, _tms5501, _joystick);
     _intel8080->SetBus(_bus);
 }
 
@@ -73,6 +75,12 @@ void Compucolor::Impl::CompucolorII::CompucolorEmulator::Start()
 
     _crt->Start();
     _keyboard->Start();
+
+    if (_joystick)
+    {
+        _joystick->Start();
+    }
+
     _smc5027->Start();
     _tms5501->Start();
     _intel8080->Start();
@@ -241,6 +249,11 @@ void Compucolor::Impl::CompucolorII::CompucolorEmulator::ApplyReset(const bool h
     _smc5027->Reset();
     _keyboard->Reset();
 
+    if (_joystick)
+    {
+        _joystick->Reset();
+    }
+
     _loopInterval = 0;
     _floppyCycleRemainder = 0;
 
@@ -329,6 +342,12 @@ std::unique_ptr<boost::json::value> Compucolor::Impl::CompucolorII::CompucolorEm
         state["floppyB"] = saveComponent(_floppyB);
         state["intel8080"] = saveComponent(_intel8080);
         state["keyboard"] = saveComponent(_keyboard);
+
+        if (_joystick)
+        {
+            state["joystick"] = saveComponent(_joystick);
+        }
+
         state["memory"] = saveComponent(_memory);
         state["smc5027"] = saveComponent(_smc5027);
         state["tms5501"] = saveComponent(_tms5501);
@@ -466,6 +485,21 @@ void Compucolor::Impl::CompucolorII::CompucolorEmulator::LoadState(
             std::make_shared<boost::json::value>(state.at("keyboard"))
         );
 
+        if (_joystick)
+        {
+            if (state.find("joystick") != state.end())
+            {
+                _joystick->LoadState(
+                    std::make_shared<boost::json::value>(state.at("joystick"))
+                );
+            }
+            else
+            {
+                // Replay bundles written before the joystick add-on remain valid.
+                _joystick->Reset();
+            }
+        }
+
         _crt->LoadState(
             std::make_shared<boost::json::value>(state.at("crt"))
         );
@@ -545,6 +579,12 @@ void Compucolor::Impl::CompucolorII::CompucolorEmulator::Stop()
 
     _crt->Stop();
     _keyboard->Stop();
+
+    if (_joystick)
+    {
+        _joystick->Stop();
+    }
+
     _smc5027->Stop();
     _tms5501->Stop();
     _intel8080->Stop();
@@ -560,6 +600,26 @@ void Compucolor::Impl::CompucolorII::CompucolorEmulator::OnKeyDown(Keyboard::Com
     _keyboard->OnKeyDown(key);
 }
 
+void Compucolor::Impl::CompucolorII::CompucolorEmulator::SetJoystickEnabled(const bool enabled)
+{
+    if (_joystick)
+    {
+        _joystick->SetEnabled(enabled);
+    }
+}
+
+void Compucolor::Impl::CompucolorII::CompucolorEmulator::SetJoystickState(
+    const uint8_t x,
+    const uint8_t y,
+    const bool fire
+)
+{
+    if (_joystick)
+    {
+        _joystick->SetState(x, y, fire);
+    }
+}
+
 std::shared_ptr<Compucolor::ICompucolorEmulator> Compucolor::Impl::CompucolorII::CompucolorEmulator::Creator(
     Common::IPluginManager* manager
 )
@@ -570,6 +630,7 @@ std::shared_ptr<Compucolor::ICompucolorEmulator> Compucolor::Impl::CompucolorII:
         manager->GetFloppyB(),
         manager->GetIntel8080(),
         manager->GetKeyboard(),
+        manager->GetJoystick(),
         manager->GetMemory(),
         manager->GetScheduler(),
         manager->GetSmc5027(),

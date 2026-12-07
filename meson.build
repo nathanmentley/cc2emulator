@@ -258,6 +258,39 @@ keyboardImplTests = executable(
 )
 test('Compucolor.Impl.Tests.Keyboard', keyboardImplTests)
 
+joystickImplLib = declare_dependency(
+    link_with: shared_library(
+        'Compucolor.Impl.Joystick',
+        [
+            'src/Compucolor.Impl.Joystick/PluginFactory.cpp',
+            'src/Compucolor.Impl.Joystick/JoystickEmulator.cpp'
+        ],
+        dependencies: [
+            publicHeaderLib
+        ],
+        install: true,
+        install_dir: install_prefix + '/plugins'
+    )
+)
+
+joystickImplTests = executable(
+    'Compucolor.Impl.Tests.Joystick',
+    [
+        'test/Compucolor.Impl.Tests.Joystick/main.cpp',
+        'test/Compucolor.Impl.Tests.Joystick/JoystickEmulatorTests.cpp'
+    ],
+    dependencies: [
+        dependency('gtest'),
+
+        publicHeaderLib,
+        testHeaderLib,
+
+        joystickImplLib
+    ],
+    include_directories: 'src/Compucolor.Impl.Joystick/'
+)
+test('Compucolor.Impl.Tests.Joystick', joystickImplTests)
+
 schedulerImplLib = declare_dependency(
     link_with: shared_library(
         'Compucolor.Impl.Scheduler',
@@ -334,6 +367,7 @@ appIncludeDirs = include_directories(
     'src/Compucolor.Impl.Crt',
     'src/Compucolor.Impl.Floppy',
     'src/Compucolor.Impl.Intel8080',
+    'src/Compucolor.Impl.Joystick',
     'src/Compucolor.Impl.Keyboard',
     'src/Compucolor.Impl.Logger',
     'src/Compucolor.Impl.Memory',
@@ -345,6 +379,7 @@ appImplDeps = [
     memoryImplLib,
     intel8080ImplLib,
     keyboardImplLib,
+    joystickImplLib,
     floppyImplLib,
     smc5027ImplLib,
     tms5501ImplLib,
@@ -433,6 +468,7 @@ appSettingsTests = executable(
         'test/Compucolor.Impl.Tests.App/CrtEffectsTests.cpp',
         'test/Compucolor.Impl.Tests.App/AsciiKeyMapTests.cpp',
         'test/Compucolor.Impl.Tests.App/OnScreenKeyMapTests.cpp',
+        'test/Compucolor.Impl.Tests.App/JoystickMouseMapperTests.cpp',
         'test/Compucolor.Impl.Tests.App/SoundSynthTests.cpp',
         'test/Compucolor.Impl.Tests.App/DebugDisassemblerTests.cpp',
         'test/Compucolor.Impl.Tests.App/DebugMonitorTests.cpp',
@@ -443,6 +479,7 @@ appSettingsTests = executable(
         'src/Compucolor.Impl.App.Sfml/Settings.cpp',
         'src/Compucolor.Impl.App.Sfml/AsciiKeyMap.cpp',
         'src/Compucolor.Impl.App.Sfml/OnScreenKeyMap.cpp',
+        'src/Compucolor.Impl.App.Sfml/JoystickMouseMapper.cpp',
         'src/Compucolor.Impl.App.Sfml/SoundSynth.cpp',
         'src/Compucolor.Impl.App.Sfml/ProgramArguments.cpp',
         'src/Compucolor.Impl.App.Sfml/CrtEffects.cpp'
@@ -492,6 +529,7 @@ executable(
         'src/Compucolor.Impl.App.Sfml/Settings.cpp',
         'src/Compucolor.Impl.App.Sfml/AsciiKeyMap.cpp',
         'src/Compucolor.Impl.App.Sfml/OnScreenKeyMap.cpp',
+        'src/Compucolor.Impl.App.Sfml/JoystickMouseMapper.cpp',
         'src/Compucolor.Impl.App.Sfml/SoundSynth.cpp',
         'src/Compucolor.Impl.App.Sfml/CrtEffects.cpp'
     ],

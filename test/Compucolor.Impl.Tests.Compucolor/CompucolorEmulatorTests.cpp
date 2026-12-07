@@ -12,6 +12,7 @@
 #include <Compucolor.Tests.Core/MockCrtEmulator.h>
 #include <Compucolor.Tests.Core/MockFloppyEmulator.h>
 #include <Compucolor.Tests.Core/MockIntel8080Emulator.h>
+#include <Compucolor.Tests.Core/MockJoystickEmulator.h>
 #include <Compucolor.Tests.Core/MockKeyboardEmulator.h>
 #include <Compucolor.Tests.Core/MockMemory.h>
 #include <Compucolor.Tests.Core/MockSmc5027Emulator.h>
@@ -39,6 +40,7 @@ namespace
             std::shared_ptr<NiceMock<MockFloppyEmulator>> floppyB = std::make_shared<NiceMock<MockFloppyEmulator>>();
             std::shared_ptr<NiceMock<MockIntel8080Emulator>> intel8080 = std::make_shared<NiceMock<MockIntel8080Emulator>>();
             std::shared_ptr<NiceMock<MockKeyboardEmulator>> keyboard = std::make_shared<NiceMock<MockKeyboardEmulator>>();
+            std::shared_ptr<NiceMock<MockJoystickEmulator>> joystick = std::make_shared<NiceMock<MockJoystickEmulator>>();
             std::shared_ptr<NiceMock<MockMemory>> memory = std::make_shared<NiceMock<MockMemory>>();
             std::shared_ptr<FakeScheduler> scheduler = std::make_shared<FakeScheduler>();
             std::shared_ptr<NiceMock<MockSmc5027Emulator>> smc5027 = std::make_shared<NiceMock<MockSmc5027Emulator>>();
@@ -53,7 +55,7 @@ namespace
                 ON_CALL(*intel8080, Step()).WillByDefault(Return(4));
 
                 emulator = std::make_unique<CompucolorEmulator>(
-                    crt, floppyA, floppyB, intel8080, keyboard, memory, scheduler, smc5027, tms5501,
+                    crt, floppyA, floppyB, intel8080, keyboard, joystick, memory, scheduler, smc5027, tms5501,
                     [this] { return nowNanoseconds; }
                 );
             }
@@ -94,6 +96,7 @@ TEST_F(CompucolorEmulatorTest, StartStartsDevicesAndLoadsTheSystemRom) {
     //Arrange
     EXPECT_CALL(*crt, Start()).Times(1);
     EXPECT_CALL(*keyboard, Start()).Times(1);
+    EXPECT_CALL(*joystick, Start()).Times(1);
     EXPECT_CALL(*smc5027, Start()).Times(1);
     EXPECT_CALL(*tms5501, Start()).Times(1);
     EXPECT_CALL(*intel8080, Start()).Times(1);
@@ -111,6 +114,7 @@ TEST_F(CompucolorEmulatorTest, StopStopsDevices) {
     emulator->Start();
     EXPECT_CALL(*crt, Stop()).Times(1);
     EXPECT_CALL(*keyboard, Stop()).Times(1);
+    EXPECT_CALL(*joystick, Stop()).Times(1);
     EXPECT_CALL(*smc5027, Stop()).Times(1);
     EXPECT_CALL(*tms5501, Stop()).Times(1);
     EXPECT_CALL(*intel8080, Stop()).Times(1);
@@ -235,6 +239,7 @@ TEST_F(CompucolorEmulatorTest, WarmResetResetsDevicesAndKeepsMemory) {
     EXPECT_CALL(*tms5501, Reset()).Times(1);
     EXPECT_CALL(*smc5027, Reset()).Times(1);
     EXPECT_CALL(*keyboard, Reset()).Times(1);
+    EXPECT_CALL(*joystick, Reset()).Times(1);
 
     //Act
     emulator->Reset(false);
@@ -303,6 +308,16 @@ TEST_F(CompucolorEmulatorTest, KeyEventsAreForwardedToTheKeyboard) {
     //Act
     emulator->OnKeyDown(CompucolorIIKey::A);
     emulator->OnKeyUp(CompucolorIIKey::A);
+}
+
+TEST_F(CompucolorEmulatorTest, JoystickCallsAreForwardedToTheAddOn) {
+    //Arrange
+    EXPECT_CALL(*joystick, SetEnabled(true)).Times(1);
+    EXPECT_CALL(*joystick, SetState(0x12, 0x34, true)).Times(1);
+
+    //Act
+    emulator->SetJoystickEnabled(true);
+    emulator->SetJoystickState(0x12, 0x34, true);
 }
 
 TEST_F(CompucolorEmulatorTest, StartConfiguresFourPhaseSteppersForTheDefaultRom) {

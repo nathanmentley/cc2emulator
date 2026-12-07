@@ -7,6 +7,9 @@
 #include "CompucolorIntel8080Bus.h"
 
 #include <Compucolor.Tests.Core/MockDebugSink.h>
+#include <Compucolor.Tests.Core/MockJoystickEmulator.h>
+
+using Compucolor::Joystick::JoystickState;
 
 using ::testing::NiceMock;
 using ::testing::Return;
@@ -23,6 +26,45 @@ TEST(CompucolorIntel8080Bus, ReadsCrtTimingProm)
     {
         EXPECT_EQ(expected[address], bus.Read(static_cast<uint8_t>(0x80 + address)));
     }
+}
+
+TEST(CompucolorIntel8080Bus, ReadsJoystickPortsWhenTheAddOnIsEnabled)
+{
+    auto joystick = std::make_shared<NiceMock<MockJoystickEmulator>>();
+    ON_CALL(*joystick, IsEnabled()).WillByDefault(Return(true));
+    ON_CALL(*joystick, GetState()).WillByDefault(Return(JoystickState{0x34, 0x78, false}));
+
+    Compucolor::Impl::CompucolorII::CompucolorIntel8080Bus bus(nullptr, nullptr, joystick);
+
+    EXPECT_EQ(0x34, bus.Read(0x20));
+    EXPECT_EQ(0x34, bus.Read(0xA0));
+    EXPECT_EQ(0x78, bus.Read(0x21));
+    EXPECT_EQ(0x78, bus.Read(0xA1));
+    EXPECT_EQ(0x88, bus.Read(0x30));
+    EXPECT_EQ(0x88, bus.Read(0xB0));
+}
+
+TEST(CompucolorIntel8080Bus, JoystickStatusReportsFireAsActiveLow)
+{
+    auto joystick = std::make_shared<NiceMock<MockJoystickEmulator>>();
+    ON_CALL(*joystick, IsEnabled()).WillByDefault(Return(true));
+    ON_CALL(*joystick, GetState()).WillByDefault(Return(JoystickState{0, 255, true}));
+
+    Compucolor::Impl::CompucolorII::CompucolorIntel8080Bus bus(nullptr, nullptr, joystick);
+
+    EXPECT_EQ(0x80, bus.Read(0x30));
+    EXPECT_EQ(0x80, bus.Read(0xB0));
+}
+
+TEST(CompucolorIntel8080Bus, JoystickPortsStayUnmappedWhenDisabled)
+{
+    auto joystick = std::make_shared<NiceMock<MockJoystickEmulator>>();
+    ON_CALL(*joystick, IsEnabled()).WillByDefault(Return(false));
+
+    Compucolor::Impl::CompucolorII::CompucolorIntel8080Bus bus(nullptr, nullptr, joystick);
+
+    EXPECT_EQ(0x20, bus.Read(0x20));
+    EXPECT_EQ(0x30, bus.Read(0x30));
 }
 
 TEST(CompucolorIntel8080Bus, RecordsPortAccessesWhenEnabled)

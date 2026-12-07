@@ -1,6 +1,7 @@
 #include "Display.h"
 
 #include "CrtEffects.h"
+#include "JoystickMouseMapper.h"
 
 #include <algorithm>
 #include <utility>
@@ -157,23 +158,15 @@ sf::View Display::GetLetterboxView(const sf::Vector2u windowSize)
         return view;
     }
 
-    const float targetAspect = static_cast<float>(Width) / static_cast<float>(Height);
-    const float windowAspect = static_cast<float>(windowSize.x) / static_cast<float>(windowSize.y);
+    const auto screen = Compucolor::Impl::App::Sfml::NormalizedLetterboxViewport(
+        static_cast<int>(windowSize.x),
+        static_cast<int>(windowSize.y)
+    );
 
-    sf::FloatRect viewport({0.f, 0.f}, {1.f, 1.f});
-
-    if (windowAspect > targetAspect)
-    {
-        viewport.size.x = targetAspect / windowAspect;
-        viewport.position.x = (1.f - viewport.size.x) / 2.f;
-    }
-    else
-    {
-        viewport.size.y = windowAspect / targetAspect;
-        viewport.position.y = (1.f - viewport.size.y) / 2.f;
-    }
-
-    view.setViewport(viewport);
+    view.setViewport(sf::FloatRect(
+        { screen.left, screen.top },
+        { screen.width, screen.height }
+    ));
 
     return view;
 }
@@ -213,7 +206,6 @@ uint32_t Display::GetColor(const Color color)
                 case Color::White:  return 0xF8F0FFFF;
                 default:            return 0x0B0221FF;
             }
-            break;
         case Theme::Gruvbox:
             switch (color)
             {
@@ -227,7 +219,6 @@ uint32_t Display::GetColor(const Color color)
                 case Color::White:  return 0xEBDBB2FF;
                 default:            return 0x282828FF;
             }
-            break;
         case Theme::WarmRetro:
             switch (color)
             {
@@ -241,7 +232,6 @@ uint32_t Display::GetColor(const Color color)
                 case Color::White:  return 0xF8FAFCFF;
                 default:            return 0x1B1B1BFF;
             }
-            break;
         case Theme::AmberTerminal:
             switch (color)
             {
@@ -255,7 +245,6 @@ uint32_t Display::GetColor(const Color color)
                 case Color::White:  return 0xFFF1C9FF;
                 default:            return 0x0A0600FF;
             }
-            break;
         case Theme::GreenPhosphor:
             switch (color)
             {
@@ -269,7 +258,6 @@ uint32_t Display::GetColor(const Color color)
                 case Color::White:  return 0xE6FFE6FF;
                 default:            return 0x001005FF;
             }
-            break;
         case Theme::Commodore64:
             switch (color)
             {
@@ -283,7 +271,6 @@ uint32_t Display::GetColor(const Color color)
                 case Color::White:  return 0xFFFFFFFF;
                 default:            return 0x000000FF;
             }
-            break;
         case Theme::Cga:
             switch (color)
             {
@@ -297,7 +284,6 @@ uint32_t Display::GetColor(const Color color)
                 case Color::White:  return 0xAAAAAAFF;
                 default:            return 0x000000FF;
             }
-            break;
         case Theme::SolarizedDark:
             switch (color)
             {
@@ -311,7 +297,6 @@ uint32_t Display::GetColor(const Color color)
                 case Color::White:  return 0xEEE8D5FF;
                 default:            return 0x002B36FF;
             }
-            break;
         case Theme::Nord:
             switch (color)
             {
@@ -325,6 +310,7 @@ uint32_t Display::GetColor(const Color color)
                 case Color::White:  return 0xECEFF4FF;
                 default:            return 0x2E3440FF;
             }
-            break;
+        default:
+            return 0x00000000;
     }
 }

@@ -12,6 +12,7 @@
 #include <Compucolor/Memory/IMemory.h>
 #include <Compucolor/Crt/ICrtEmulator.h>
 #include <Compucolor/Intel8080/IIntel8080Emulator.h>
+#include <Compucolor/Joystick/IJoystickEmulator.h>
 #include <Compucolor/Keyboard/IKeyboardEmulator.h>
 #include <Compucolor/Scheduler/IScheduler.h>
 #include <Compucolor/Smc5027/ISmc5027Emulator.h>
@@ -28,7 +29,7 @@ namespace Compucolor::Impl::CompucolorII
     void LoadRom(Compucolor::Memory::IMemory* memory, const uint8_t* rom, uint16_t startPosition, uint16_t length);
 
     // Top-level machine: composes the 8080, its bus, memory, CRT, timer/I/O chip,
-    // keyboard, floppies and scheduler. CPU work runs on a 1 ms scheduler task;
+    // keyboard, optional joystick, floppies and scheduler. CPU work runs on a 1 ms scheduler task;
     // the CRT has its own 10 ms refresh task.
     class CompucolorEmulator: public ICompucolorEmulator {
         public:
@@ -40,6 +41,7 @@ namespace Compucolor::Impl::CompucolorII
                 std::shared_ptr<Compucolor::Floppy::IFloppyEmulator> floppyB,
                 std::shared_ptr<Compucolor::Intel8080::IIntel8080Emulator> intel8080,
                 std::shared_ptr<Compucolor::Keyboard::IKeyboardEmulator> keyboard,
+                std::shared_ptr<Compucolor::Joystick::IJoystickEmulator> joystick,
                 std::shared_ptr<Compucolor::Memory::IMemory> memory,
                 std::shared_ptr<Compucolor::Scheduler::IScheduler> scheduler,
                 std::shared_ptr<Compucolor::Smc5027::ISmc5027Emulator> smc5027,
@@ -56,6 +58,10 @@ namespace Compucolor::Impl::CompucolorII
             void OnKeyUp(Keyboard::CompucolorIIKey key) override;
 
             void OnKeyDown(Keyboard::CompucolorIIKey key) override;
+
+            void SetJoystickEnabled(bool enabled) override;
+
+            void SetJoystickState(std::uint8_t x, std::uint8_t y, bool fire) override;
 
             void Reset(bool hard) override;
             void Pause() override;
@@ -87,6 +93,7 @@ namespace Compucolor::Impl::CompucolorII
             std::shared_ptr<Compucolor::Floppy::IFloppyEmulator> _floppyB;
             std::shared_ptr<Compucolor::Intel8080::IIntel8080Emulator> _intel8080;
             std::shared_ptr<Compucolor::Keyboard::IKeyboardEmulator> _keyboard;
+            std::shared_ptr<Compucolor::Joystick::IJoystickEmulator> _joystick;
             std::shared_ptr<Compucolor::Memory::IMemory> _memory;
             std::shared_ptr<Compucolor::Scheduler::IScheduler> _scheduler;
             std::shared_ptr<Compucolor::Smc5027::ISmc5027Emulator> _smc5027;
