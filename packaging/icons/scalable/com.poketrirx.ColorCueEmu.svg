@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">ColorCue Emu</title>
+  <desc id="desc">A stylized vintage computer monitor with a rainbow display.</desc>
+
+  <!-- Full-bleed background keeps the icon legible in light and dark docks. -->
+  <rect width="512" height="512" rx="112" fill="#18243A"/>
+
+  <!-- Monitor shell -->
+  <path d="M92 119
+           Q92 91 122 91
+           H390
+           Q420 91 420 121
+           V329
+           Q420 358 390 358
+           H122
+           Q92 358 92 329 Z"
+        fill="#F5F0E5"/>
+
+  <!-- Dark bezel -->
+  <path d="M119 133
+           Q119 119 135 119
+           H377
+           Q393 119 393 135
+           V293
+           Q393 309 377 309
+           H135
+           Q119 309 119 293 Z"
+        fill="#101827"/>
+
+  <!-- Screen, with bold Compucolor-inspired color bands -->
+  <clipPath id="screenClip">
+    <path d="M139 143 H373 Q378 143 378 149 V279 Q378 285 372 285 H140 Q134 285 134 279 V149 Q134 143 139 143Z"/>
+  </clipPath>
+  <g clip-path="url(#screenClip)">
+    <rect x="134" y="143" width="244" height="142" fill="#0876D1"/>
+    <rect x="134" y="143" width="244" height="28.4" fill="#F04438"/>
+    <rect x="134" y="171.4" width="244" height="28.4" fill="#F28C28"/>
+    <rect x="134" y="199.8" width="244" height="28.4" fill="#F4D23C"/>
+    <rect x="134" y="228.2" width="244" height="28.4" fill="#21A765"/>
+    <rect x="134" y="256.6" width="244" height="28.4" fill="#0876D1"/>
+  </g>
+
+  <!-- Small screen glint -->
+  <path d="M151 154 H360" stroke="#FFFFFF" stroke-opacity=".22" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Monitor controls -->
+  <circle cx="385" cy="333" r="5.5" fill="#18243A"/>
+  <circle cx="365" cy="333" r="5.5" fill="#18243A"/>
+
+  <!-- Stand and broad base -->
+  <path d="M222 358 H290 L302 402 H210 Z" fill="#E8E0D1"/>
+  <path d="M184 401
+           Q184 391 196 391
+           H316
+           Q328 391 328 403
+           V414
+           H184 Z"
+        fill="#F5F0E5"/>
+  <path d="M176 414 H336 Q346 414 346 425 V433 H166 V425 Q166 414 176 414Z"
+        fill="#E8E0D1"/>
+
+  <!-- Rainbow identity stripe on the foot -->
+  <path d="M187 419 H325 V427 H187Z" fill="#F04438"/>
+  <path d="M187 427 H325 V435 H187Z" fill="#F4D23C"/>
+  <path d="M187 435 H325 V443 H187Z" fill="#21A765"/>
+  <path d="M187 443 H325 V451 H187Z" fill="#0876D1"/>
+</svg>

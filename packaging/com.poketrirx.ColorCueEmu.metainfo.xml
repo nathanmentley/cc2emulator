@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.poketrirx.ColorCueEmu</id>
+
+  <name>ColorCue Emu</name>
+  <summary>Compucolor II emulator</summary>
+
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <description>
+    <p>
+      ColorCue Emu is an emulator for the Compucolor II
+      home computer, bringing its hardware and software
+      experience to modern Linux desktops.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">
+    com.poketrirx.ColorCueEmu.desktop
+  </launchable>
+
+  <provides>
+    <binary>Compucolor.Impl.App.Gtk</binary>
+  </provides>
+
+  <content_rating type="oars-1.1"/>
+</component>

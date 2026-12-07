@@ -1,25 +1,53 @@
+
 project(
-    'compucolor2 emulator',
+    'ColorCue Emu',
     'cpp',
     version: '0.0.2',
     meson_version: '>=0.56.0',
-    default_options : ['c_std=c2a', 'cpp_std=c++2a']
+    default_options: [
+        'c_std=c2a',
+        'cpp_std=c++2a'
+    ]
 )
 
-project_root = meson.project_source_root()  # absolute path to project root
+# ------------------------------------------------------------
+# Installation directories
+# ------------------------------------------------------------
 
-install_prefix = join_paths(project_root, 'dist')  # install inside project dir
+bindir = get_option('bindir')
+libdir = get_option('libdir')
+datadir = get_option('datadir')
+
+app_id = 'com.poketrirx.ColorCueEmu'
+
+app_datadir = join_paths(datadir, 'colorcue-emu')
+plugin_dir = join_paths(libdir, 'colorcue-emu', 'plugins')
+
+# ------------------------------------------------------------
+# Shared dependencies
+# ------------------------------------------------------------
 
 publicHeaderLib = declare_dependency(
     include_directories: include_directories('include'),
     dependencies: [
-        dependency('boost', modules : ['filesystem', 'json'])
+        dependency('boost', modules: ['filesystem', 'json'])
     ]
 )
 
 testHeaderLib = declare_dependency(
     include_directories: include_directories('test')
 )
+
+# ------------------------------------------------------------
+# Build options
+# ------------------------------------------------------------
+
+build_tests = get_option('build_tests')
+build_sfml = get_option('build_sfml')
+
+# ------------------------------------------------------------
+# Memory implementation
+# ------------------------------------------------------------
 
 memoryImplLib = declare_dependency(
     link_with: shared_library(
@@ -32,27 +60,33 @@ memoryImplLib = declare_dependency(
             publicHeaderLib
         ],
         install: true,
-        install_dir: install_prefix + '/plugins'
+        install_dir: plugin_dir
     )
 )
-memoryImplTests = executable(
-    'Compucolor.Impl.Tests.Memory',
-    [
-        'test/Compucolor.Impl.Tests.Memory/main.cpp',
-        'test/Compucolor.Impl.Tests.Memory/VectorMemoryTests.cpp',
-    ],
-    dependencies: [
-        dependency('gtest'),
-        dependency('gmock'),
 
-        publicHeaderLib,
-        testHeaderLib,
+if build_tests
+    memoryImplTests = executable(
+        'Compucolor.Impl.Tests.Memory',
+        [
+            'test/Compucolor.Impl.Tests.Memory/main.cpp',
+            'test/Compucolor.Impl.Tests.Memory/VectorMemoryTests.cpp'
+        ],
+        dependencies: [
+            dependency('gtest'),
+            dependency('gmock'),
+            publicHeaderLib,
+            testHeaderLib,
+            memoryImplLib
+        ],
+        include_directories: 'src/Compucolor.Impl.Memory/'
+    )
 
-        memoryImplLib
-    ],
-    include_directories: 'src/Compucolor.Impl.Memory/'
-)
-test('Compucolor.Impl.Tests.Memory', memoryImplTests)
+    test('Compucolor.Impl.Tests.Memory', memoryImplTests)
+endif
+
+# ------------------------------------------------------------
+# Intel 8080 implementation
+# ------------------------------------------------------------
 
 intel8080ImplLib = declare_dependency(
     link_with: shared_library(
@@ -67,28 +101,33 @@ intel8080ImplLib = declare_dependency(
             publicHeaderLib
         ],
         install: true,
-        install_dir: install_prefix + '/plugins'
+        install_dir: plugin_dir
     )
 )
 
-intel8080ImplTests = executable(
-    'Compucolor.Impl.Tests.Intel8080',
-    [
-        'test/Compucolor.Impl.Tests.Intel8080/main.cpp',
-        'test/Compucolor.Impl.Tests.Intel8080/Intel8080EmulatorTests.cpp'
-    ],
-    dependencies: [
-        dependency('gtest'),
-        dependency('gmock'),
+if build_tests
+    intel8080ImplTests = executable(
+        'Compucolor.Impl.Tests.Intel8080',
+        [
+            'test/Compucolor.Impl.Tests.Intel8080/main.cpp',
+            'test/Compucolor.Impl.Tests.Intel8080/Intel8080EmulatorTests.cpp'
+        ],
+        dependencies: [
+            dependency('gtest'),
+            dependency('gmock'),
+            publicHeaderLib,
+            testHeaderLib,
+            intel8080ImplLib
+        ],
+        include_directories: 'src/Compucolor.Impl.Intel8080/'
+    )
 
-        publicHeaderLib,
-        testHeaderLib,
+    test('Compucolor.Impl.Tests.Intel8080', intel8080ImplTests)
+endif
 
-        intel8080ImplLib
-    ],
-    include_directories: 'src/Compucolor.Impl.Intel8080/'
-)
-test('Compucolor.Impl.Tests.Intel8080', intel8080ImplTests)
+# ------------------------------------------------------------
+# SMC5027 implementation
+# ------------------------------------------------------------
 
 smc5027ImplLib = declare_dependency(
     link_with: shared_library(
@@ -101,27 +140,33 @@ smc5027ImplLib = declare_dependency(
             publicHeaderLib
         ],
         install: true,
-        install_dir: install_prefix + '/plugins'
+        install_dir: plugin_dir
     )
 )
-smc5027ImplTests = executable(
-    'Compucolor.Impl.Tests.Smc5027',
-    [
-        'test/Compucolor.Impl.Tests.Smc5027/main.cpp',
-        'test/Compucolor.Impl.Tests.Smc5027/Smc5027EmulatorTests.cpp'
-    ],
-    dependencies: [
-        dependency('gtest'),
-        dependency('gmock'),
 
-        publicHeaderLib,
-        testHeaderLib,
+if build_tests
+    smc5027ImplTests = executable(
+        'Compucolor.Impl.Tests.Smc5027',
+        [
+            'test/Compucolor.Impl.Tests.Smc5027/main.cpp',
+            'test/Compucolor.Impl.Tests.Smc5027/Smc5027EmulatorTests.cpp'
+        ],
+        dependencies: [
+            dependency('gtest'),
+            dependency('gmock'),
+            publicHeaderLib,
+            testHeaderLib,
+            smc5027ImplLib
+        ],
+        include_directories: 'src/Compucolor.Impl.Smc5027/'
+    )
 
-        smc5027ImplLib
-    ],
-    include_directories: 'src/Compucolor.Impl.Smc5027/'
-)
-test('Compucolor.Impl.Tests.Smc5027', smc5027ImplTests)
+    test('Compucolor.Impl.Tests.Smc5027', smc5027ImplTests)
+endif
+
+# ------------------------------------------------------------
+# TMS5501 implementation
+# ------------------------------------------------------------
 
 tms5501ImplLib = declare_dependency(
     link_with: shared_library(
@@ -135,28 +180,33 @@ tms5501ImplLib = declare_dependency(
             publicHeaderLib
         ],
         install: true,
-        install_dir: install_prefix + '/plugins'
+        install_dir: plugin_dir
     )
 )
 
-tms5501ImplTests = executable(
-    'Compucolor.Impl.Tests.Tms5501',
-    [
-        'test/Compucolor.Impl.Tests.Tms5501/main.cpp',
-        'test/Compucolor.Impl.Tests.Tms5501/Tms5501EmulatorTests.cpp'
-    ],
-    dependencies: [
-        dependency('gtest'),
-        dependency('gmock'),
+if build_tests
+    tms5501ImplTests = executable(
+        'Compucolor.Impl.Tests.Tms5501',
+        [
+            'test/Compucolor.Impl.Tests.Tms5501/main.cpp',
+            'test/Compucolor.Impl.Tests.Tms5501/Tms5501EmulatorTests.cpp'
+        ],
+        dependencies: [
+            dependency('gtest'),
+            dependency('gmock'),
+            publicHeaderLib,
+            testHeaderLib,
+            tms5501ImplLib
+        ],
+        include_directories: 'src/Compucolor.Impl.Tms5501/'
+    )
 
-        publicHeaderLib,
-        testHeaderLib,
+    test('Compucolor.Impl.Tests.Tms5501', tms5501ImplTests)
+endif
 
-        tms5501ImplLib
-    ],
-    include_directories: 'src/Compucolor.Impl.Tms5501/'
-)
-test('Compucolor.Impl.Tests.Tms5501', tms5501ImplTests)
+# ------------------------------------------------------------
+# CRT implementation
+# ------------------------------------------------------------
 
 crtImplLib = declare_dependency(
     link_with: shared_library(
@@ -170,27 +220,33 @@ crtImplLib = declare_dependency(
             publicHeaderLib
         ],
         install: true,
-        install_dir: install_prefix + '/plugins'
+        install_dir: plugin_dir
     )
 )
-crtImplTests = executable(
-    'Compucolor.Impl.Tests.Crt',
-    [
-        'test/Compucolor.Impl.Tests.Crt/main.cpp',
-        'test/Compucolor.Impl.Tests.Crt/CrtEmulatorTests.cpp',
-    ],
-    dependencies: [
-        dependency('gtest'),
-        dependency('gmock'),
 
-        publicHeaderLib,
-        testHeaderLib,
+if build_tests
+    crtImplTests = executable(
+        'Compucolor.Impl.Tests.Crt',
+        [
+            'test/Compucolor.Impl.Tests.Crt/main.cpp',
+            'test/Compucolor.Impl.Tests.Crt/CrtEmulatorTests.cpp'
+        ],
+        dependencies: [
+            dependency('gtest'),
+            dependency('gmock'),
+            publicHeaderLib,
+            testHeaderLib,
+            crtImplLib
+        ],
+        include_directories: 'src/Compucolor.Impl.Crt/'
+    )
 
-        crtImplLib
-    ],
-    include_directories: 'src/Compucolor.Impl.Crt/'
-)
-test('Compucolor.Impl.Tests.Crt', crtImplTests)
+    test('Compucolor.Impl.Tests.Crt', crtImplTests)
+endif
+
+# ------------------------------------------------------------
+# Floppy implementation
+# ------------------------------------------------------------
 
 floppyImplLib = declare_dependency(
     link_with: shared_library(
@@ -203,27 +259,32 @@ floppyImplLib = declare_dependency(
             publicHeaderLib
         ],
         install: true,
-        install_dir: install_prefix + '/plugins'
+        install_dir: plugin_dir
     )
 )
 
-floppyImplTests = executable(
-    'Compucolor.Impl.Tests.Floppy',
-    [
-        'test/Compucolor.Impl.Tests.Floppy/main.cpp',
-        'test/Compucolor.Impl.Tests.Floppy/FloppyEmulatorTests.cpp'
-    ],
-    dependencies: [
-        dependency('gtest'),
+if build_tests
+    floppyImplTests = executable(
+        'Compucolor.Impl.Tests.Floppy',
+        [
+            'test/Compucolor.Impl.Tests.Floppy/main.cpp',
+            'test/Compucolor.Impl.Tests.Floppy/FloppyEmulatorTests.cpp'
+        ],
+        dependencies: [
+            dependency('gtest'),
+            publicHeaderLib,
+            testHeaderLib,
+            floppyImplLib
+        ],
+        include_directories: 'src/Compucolor.Impl.Floppy/'
+    )
 
-        publicHeaderLib,
-        testHeaderLib,
+    test('Compucolor.Impl.Tests.Floppy', floppyImplTests)
+endif
 
-        floppyImplLib
-    ],
-    include_directories: 'src/Compucolor.Impl.Floppy/'
-)
-test('Compucolor.Impl.Tests.Floppy', floppyImplTests)
+# ------------------------------------------------------------
+# Keyboard implementation
+# ------------------------------------------------------------
 
 keyboardImplLib = declare_dependency(
     link_with: shared_library(
@@ -236,27 +297,32 @@ keyboardImplLib = declare_dependency(
             publicHeaderLib
         ],
         install: true,
-        install_dir: install_prefix + '/plugins'
+        install_dir: plugin_dir
     )
 )
 
-keyboardImplTests = executable(
-    'Compucolor.Impl.Tests.Keyboard',
-    [
-        'test/Compucolor.Impl.Tests.Keyboard/main.cpp',
-        'test/Compucolor.Impl.Tests.Keyboard/KeyboardEmulatorTests.cpp'
-    ],
-    dependencies: [
-        dependency('gtest'),
+if build_tests
+    keyboardImplTests = executable(
+        'Compucolor.Impl.Tests.Keyboard',
+        [
+            'test/Compucolor.Impl.Tests.Keyboard/main.cpp',
+            'test/Compucolor.Impl.Tests.Keyboard/KeyboardEmulatorTests.cpp'
+        ],
+        dependencies: [
+            dependency('gtest'),
+            publicHeaderLib,
+            testHeaderLib,
+            keyboardImplLib
+        ],
+        include_directories: 'src/Compucolor.Impl.Keyboard/'
+    )
 
-        publicHeaderLib,
-        testHeaderLib,
+    test('Compucolor.Impl.Tests.Keyboard', keyboardImplTests)
+endif
 
-        keyboardImplLib
-    ],
-    include_directories: 'src/Compucolor.Impl.Keyboard/'
-)
-test('Compucolor.Impl.Tests.Keyboard', keyboardImplTests)
+# ------------------------------------------------------------
+# Joystick implementation
+# ------------------------------------------------------------
 
 joystickImplLib = declare_dependency(
     link_with: shared_library(
@@ -269,27 +335,32 @@ joystickImplLib = declare_dependency(
             publicHeaderLib
         ],
         install: true,
-        install_dir: install_prefix + '/plugins'
+        install_dir: plugin_dir
     )
 )
 
-joystickImplTests = executable(
-    'Compucolor.Impl.Tests.Joystick',
-    [
-        'test/Compucolor.Impl.Tests.Joystick/main.cpp',
-        'test/Compucolor.Impl.Tests.Joystick/JoystickEmulatorTests.cpp'
-    ],
-    dependencies: [
-        dependency('gtest'),
+if build_tests
+    joystickImplTests = executable(
+        'Compucolor.Impl.Tests.Joystick',
+        [
+            'test/Compucolor.Impl.Tests.Joystick/main.cpp',
+            'test/Compucolor.Impl.Tests.Joystick/JoystickEmulatorTests.cpp'
+        ],
+        dependencies: [
+            dependency('gtest'),
+            publicHeaderLib,
+            testHeaderLib,
+            joystickImplLib
+        ],
+        include_directories: 'src/Compucolor.Impl.Joystick/'
+    )
 
-        publicHeaderLib,
-        testHeaderLib,
+    test('Compucolor.Impl.Tests.Joystick', joystickImplTests)
+endif
 
-        joystickImplLib
-    ],
-    include_directories: 'src/Compucolor.Impl.Joystick/'
-)
-test('Compucolor.Impl.Tests.Joystick', joystickImplTests)
+# ------------------------------------------------------------
+# Scheduler implementation
+# ------------------------------------------------------------
 
 schedulerImplLib = declare_dependency(
     link_with: shared_library(
@@ -303,9 +374,13 @@ schedulerImplLib = declare_dependency(
             publicHeaderLib
         ],
         install: true,
-        install_dir: install_prefix + '/plugins'
+        install_dir: plugin_dir
     )
 )
+
+# ------------------------------------------------------------
+# Logger implementation
+# ------------------------------------------------------------
 
 loggerImplLib = declare_dependency(
     link_with: shared_library(
@@ -318,9 +393,13 @@ loggerImplLib = declare_dependency(
             publicHeaderLib
         ],
         install: true,
-        install_dir: install_prefix + '/plugins'
+        install_dir: plugin_dir
     )
 )
+
+# ------------------------------------------------------------
+# Compucolor implementation
+# ------------------------------------------------------------
 
 compucolorImplLib = declare_dependency(
     link_with: shared_library(
@@ -335,32 +414,39 @@ compucolorImplLib = declare_dependency(
             publicHeaderLib
         ],
         install: true,
-        install_dir: install_prefix + '/plugins'
+        install_dir: plugin_dir
     )
 )
-compucolorImplTests = executable(
-    'Compucolor.Impl.Tests.Compucolor',
-    [
-        'test/Compucolor.Impl.Tests.Compucolor/main.cpp',
-        'test/Compucolor.Impl.Tests.Compucolor/CompucolorIntel8080BusTests.cpp',
-        'test/Compucolor.Impl.Tests.Compucolor/CompucolorEmulatorTests.cpp',
-        'test/Compucolor.Impl.Tests.Compucolor/CompucolorEmulatorProcessorTests.cpp'
-    ],
-    dependencies: [
-        dependency('gtest'),
-        dependency('gmock'),
-        publicHeaderLib,
-        testHeaderLib,
-        compucolorImplLib
-    ],
-    include_directories: 'src/Compucolor.Impl.Compucolor/'
-)
-test('Compucolor.Impl.Tests.Compucolor', compucolorImplTests)
 
-# App support is deliberately SFML-free. The GUI, headless replay CLI and
-# tests share this library; only the headless CLI links appHeadlessDep.
-# Shared/replay headers live under include/Compucolor/App and are reached
-# through publicHeaderLib as <Compucolor/App/...>.
+if build_tests
+    compucolorImplTests = executable(
+        'Compucolor.Impl.Tests.Compucolor',
+        [
+            'test/Compucolor.Impl.Tests.Compucolor/main.cpp',
+            'test/Compucolor.Impl.Tests.Compucolor/CompucolorIntel8080BusTests.cpp',
+            'test/Compucolor.Impl.Tests.Compucolor/CompucolorEmulatorTests.cpp',
+            'test/Compucolor.Impl.Tests.Compucolor/CompucolorEmulatorProcessorTests.cpp'
+        ],
+        dependencies: [
+            dependency('gtest'),
+            dependency('gmock'),
+            publicHeaderLib,
+            testHeaderLib,
+            compucolorImplLib
+        ],
+        include_directories: 'src/Compucolor.Impl.Compucolor/'
+    )
+
+    test('Compucolor.Impl.Tests.Compucolor', compucolorImplTests)
+endif
+
+# ------------------------------------------------------------
+# Application shared implementation
+#
+# Deliberately SFML-free. GTK, headless replay and tests share
+# this library.
+# ------------------------------------------------------------
+
 appIncludeDirs = include_directories(
     'src/Compucolor.Impl.App.Sfml',
     'src/Compucolor.Impl.Compucolor',
@@ -421,6 +507,10 @@ appSharedDep = declare_dependency(
     include_directories: appIncludeDirs
 )
 
+# ------------------------------------------------------------
+# Headless application implementation
+# ------------------------------------------------------------
+
 appHeadlessLib = static_library(
     'Compucolor.Impl.App.Headless',
     [
@@ -439,109 +529,133 @@ appHeadlessDep = declare_dependency(
     include_directories: appIncludeDirs
 )
 
-replayTests = executable(
-    'Compucolor.Impl.Tests.Replay',
-    [
-        'test/Compucolor.Impl.Tests.Replay/main.cpp',
-        'test/Compucolor.Impl.Tests.Replay/ReplayTypesTests.cpp',
-        'test/Compucolor.Impl.Tests.Replay/ManualSchedulerTests.cpp',
-        'test/Compucolor.Impl.Tests.Replay/ReplayRunnerTests.cpp',
-        'test/Compucolor.Impl.Tests.Replay/InputRecorderTests.cpp',
-        'test/Compucolor.Impl.Tests.Replay/ReplayInputSinkTests.cpp'
-    ],
-    dependencies: [
-        dependency('gtest'),
-        dependency('gmock'),
-
-        appHeadlessDep,
-        testHeaderLib
-    ]
-)
-test('Compucolor.Impl.Tests.Replay', replayTests)
-
 executable(
     'Compucolor.Impl.App.Headless',
-    ['src/Compucolor.Impl.App.Headless/replay_main.cpp'],
+    [
+        'src/Compucolor.Impl.App.Headless/replay_main.cpp'
+    ],
     dependencies: [appHeadlessDep],
     install: true,
-    install_dir: install_prefix + '/bin'
+    install_dir: bindir
 )
 
-appSettingsTests = executable(
-    'Compucolor.Impl.Tests.App',
-    [
-        'test/Compucolor.Impl.Tests.App/main.cpp',
-        'test/Compucolor.Impl.Tests.App/SettingsTests.cpp',
-        'test/Compucolor.Impl.Tests.App/HotkeysTests.cpp',
-        'test/Compucolor.Impl.Tests.App/CrtEffectsTests.cpp',
-        'test/Compucolor.Impl.Tests.App/AsciiKeyMapTests.cpp',
-        'test/Compucolor.Impl.Tests.App/OnScreenKeyMapTests.cpp',
-        'test/Compucolor.Impl.Tests.App/JoystickMouseMapperTests.cpp',
-        'test/Compucolor.Impl.Tests.App/SoundSynthTests.cpp',
-        'test/Compucolor.Impl.Tests.App/DebugDisassemblerTests.cpp',
-        'test/Compucolor.Impl.Tests.App/DebugMonitorTests.cpp',
-        'test/Compucolor.Impl.Tests.App/DebugHubTests.cpp',
-        'test/Compucolor.Impl.Tests.App/JsonlDebugSinkTests.cpp',
-        'test/Compucolor.Impl.Tests.App/ProgramArgumentsTests.cpp',
-        'test/Compucolor.Impl.Tests.App/TraceFilterConfigTests.cpp'
-    ],
-    dependencies: [
-        dependency('gtest'),
+# ------------------------------------------------------------
+# Replay tests
+# ------------------------------------------------------------
 
-        publicHeaderLib,
-        appSharedDep,
-        testHeaderLib
-    ],
-    include_directories: appIncludeDirs
-)
-test('Compucolor.Impl.Tests.App', appSettingsTests)
+if build_tests
+    replayTests = executable(
+        'Compucolor.Impl.Tests.Replay',
+        [
+            'test/Compucolor.Impl.Tests.Replay/main.cpp',
+            'test/Compucolor.Impl.Tests.Replay/ReplayTypesTests.cpp',
+            'test/Compucolor.Impl.Tests.Replay/ManualSchedulerTests.cpp',
+            'test/Compucolor.Impl.Tests.Replay/ReplayRunnerTests.cpp',
+            'test/Compucolor.Impl.Tests.Replay/InputRecorderTests.cpp',
+            'test/Compucolor.Impl.Tests.Replay/ReplayInputSinkTests.cpp'
+        ],
+        dependencies: [
+            dependency('gtest'),
+            dependency('gmock'),
+            appHeadlessDep,
+            testHeaderLib
+        ]
+    )
 
-sfmlGraphicsDep = dependency('sfml-graphics')
+    test('Compucolor.Impl.Tests.Replay', replayTests)
+endif
 
-# The imgui-sfml wrap looks up SFML as 'sfml'; reuse the system SFML instead of building another.
-meson.override_dependency('sfml', sfmlGraphicsDep)
+# ------------------------------------------------------------
+# Application settings tests
+# ------------------------------------------------------------
 
-# imgui-sfml pulls in imgui itself, so configure imgui as a static library first;
-# otherwise it is built shared and the installed app cannot find libimgui.so.
-imguiDep = dependency(
-    'imgui',
-    fallback: ['imgui', 'imgui_dep'],
-    default_options: ['default_library=static']
-)
+if build_tests
+    appSettingsTests = executable(
+        'Compucolor.Impl.Tests.App',
+        [
+            'test/Compucolor.Impl.Tests.App/main.cpp',
+            'test/Compucolor.Impl.Tests.App/SettingsTests.cpp',
+            'test/Compucolor.Impl.Tests.App/HotkeysTests.cpp',
+            'test/Compucolor.Impl.Tests.App/CrtEffectsTests.cpp',
+            'test/Compucolor.Impl.Tests.App/AsciiKeyMapTests.cpp',
+            'test/Compucolor.Impl.Tests.App/OnScreenKeyMapTests.cpp',
+            'test/Compucolor.Impl.Tests.App/JoystickMouseMapperTests.cpp',
+            'test/Compucolor.Impl.Tests.App/SoundSynthTests.cpp',
+            'test/Compucolor.Impl.Tests.App/DebugDisassemblerTests.cpp',
+            'test/Compucolor.Impl.Tests.App/DebugMonitorTests.cpp',
+            'test/Compucolor.Impl.Tests.App/DebugHubTests.cpp',
+            'test/Compucolor.Impl.Tests.App/JsonlDebugSinkTests.cpp',
+            'test/Compucolor.Impl.Tests.App/ProgramArgumentsTests.cpp',
+            'test/Compucolor.Impl.Tests.App/TraceFilterConfigTests.cpp'
+        ],
+        dependencies: [
+            dependency('gtest'),
+            publicHeaderLib,
+            appSharedDep,
+            testHeaderLib
+        ],
+        include_directories: appIncludeDirs
+    )
 
-imguiSfmlDep = dependency(
-    'imgui-sfml',
-    fallback: ['imgui-sfml', 'imgui_sfml_dep'],
-    default_options: ['default_library=static']
-)
+    test('Compucolor.Impl.Tests.App', appSettingsTests)
+endif
 
-executable(
-    'Compucolor.Impl.App.Sfml',
-    [
-        'src/Compucolor.Impl.App.Sfml/AudioOutput.cpp',
-        'src/Compucolor.Impl.App.Sfml/Display.cpp',
-        'src/Compucolor.Impl.App.Sfml/ErrorHandler.cpp',
-        'src/Compucolor.Impl.App.Sfml/Gui.cpp',
-        'src/Compucolor.Impl.App.Sfml/KeyboardTranslator.cpp',
-        'src/Compucolor.Impl.App.Sfml/main.cpp',
-        'src/Compucolor.Impl.App.Sfml/Program.cpp'
-    ],
-    # The static imgui-sfml subproject exports an IMGUI_API define that its
-    # vendored header redefines. Undefine it for host sources so the header's
-    # local definition is used without a macro-redefinition warning.
-    cpp_args: ['-UIMGUI_API'],
-    dependencies: [
-        sfmlGraphicsDep,
-        dependency('sfml-audio'),
-        imguiSfmlDep,
-        dependency('threads'),
+# ------------------------------------------------------------
+# SFML application
+#
+# Optional. Can be disabled for the GTK Flatpak build.
+# ------------------------------------------------------------
 
-        publicHeaderLib,
-        appSharedDep
-    ],
-    install: true,
-    install_dir: install_prefix + '/bin'
-)
+if build_sfml
+
+    sfmlGraphicsDep = dependency('sfml-graphics')
+
+    # The imgui-sfml wrap looks up SFML as 'sfml'.
+    # Reuse the system SFML instead of building another.
+    meson.override_dependency('sfml', sfmlGraphicsDep)
+
+    # Configure imgui as a static library.
+    imguiDep = dependency(
+        'imgui',
+        fallback: ['imgui', 'imgui_dep'],
+        default_options: ['default_library=static']
+    )
+
+    imguiSfmlDep = dependency(
+        'imgui-sfml',
+        fallback: ['imgui-sfml', 'imgui_sfml_dep'],
+        default_options: ['default_library=static']
+    )
+
+    executable(
+        'Compucolor.Impl.App.Sfml',
+        [
+            'src/Compucolor.Impl.App.Sfml/AudioOutput.cpp',
+            'src/Compucolor.Impl.App.Sfml/Display.cpp',
+            'src/Compucolor.Impl.App.Sfml/ErrorHandler.cpp',
+            'src/Compucolor.Impl.App.Sfml/Gui.cpp',
+            'src/Compucolor.Impl.App.Sfml/KeyboardTranslator.cpp',
+            'src/Compucolor.Impl.App.Sfml/main.cpp',
+            'src/Compucolor.Impl.App.Sfml/Program.cpp'
+        ],
+        cpp_args: ['-UIMGUI_API'],
+        dependencies: [
+            sfmlGraphicsDep,
+            dependency('sfml-audio'),
+            imguiSfmlDep,
+            dependency('threads'),
+            publicHeaderLib,
+            appSharedDep
+        ],
+        install: true,
+        install_dir: bindir
+    )
+
+endif
+
+# ------------------------------------------------------------
+# GTK application
+# ------------------------------------------------------------
 
 gtkDep = dependency('gtk4')
 gstreamerDep = dependency('gstreamer-1.0')
@@ -562,42 +676,86 @@ executable(
         gstreamerDep,
         gstreamerAppDep,
         dependency('threads'),
-
         publicHeaderLib,
         appSharedDep
     ],
     install: true,
-    install_dir: install_prefix + '/bin'
+    install_dir: bindir
 )
 
-configure_file(
-    input : 'data/app.config',
-    output : 'app.config',
-    copy : true
+# ------------------------------------------------------------
+# Application data
+# ------------------------------------------------------------
+
+install_data(
+    'data/app.config',
+    install_dir: app_datadir
 )
 
-configure_file(
-    input : 'data/cc2_emu.sh',
-    output : 'cc2_emu.sh',
-    copy : true
+install_subdir(
+    'data/roms',
+    install_dir: app_datadir
 )
 
-configure_file(
-    input : 'data/cc2_replay.sh',
-    output : 'cc2_replay.sh',
-    copy : true
+install_subdir(
+    'data/disks',
+    install_dir: app_datadir
 )
 
-install_data('data/app.config', install_dir: install_prefix)
-install_data('data/cc2_emu.sh', install_dir: install_prefix, install_mode: 'rwxr--r--')
-install_data('data/cc2_emu2.sh', install_dir: install_prefix, install_mode: 'rwxr--r--')
-install_data('data/cc2_replay.sh', install_dir: install_prefix, install_mode: 'rwxr--r--')
+# ------------------------------------------------------------
+# Helper scripts
+# ------------------------------------------------------------
 
-install_subdir('include', install_dir: install_prefix)
-install_subdir('data/roms', install_dir: install_prefix)
-install_subdir('data/disks', install_dir: install_prefix)
+install_data(
+    'data/cc2_emu.sh',
+    'data/cc2_emu2.sh',
+    'data/cc2_replay.sh',
+    install_dir: bindir,
+    install_mode: 'rwxr-xr-x'
+)
+
+# ------------------------------------------------------------
+# Desktop integration
+# ------------------------------------------------------------
+
+install_data(
+    'packaging/com.poketrirx.ColorCueEmu.desktop',
+    install_dir: join_paths(datadir, 'applications')
+)
+
+install_data(
+    'packaging/com.poketrirx.ColorCueEmu.metainfo.xml',
+    install_dir: join_paths(datadir, 'metainfo')
+)
+
+install_data(
+    'packaging/icons/scalable/com.poketrirx.ColorCueEmu.svg',
+    install_dir: join_paths(
+        datadir,
+        'icons',
+        'hicolor',
+        'scalable',
+        'apps'
+    )
+)
+
+install_data(
+    'packaging/icons/512x512/com.poketrirx.ColorCueEmu.png',
+    install_dir: join_paths(
+        datadir,
+        'icons',
+        'hicolor',
+        '512x512',
+        'apps'
+    )
+)
+
+# ------------------------------------------------------------
+# Development checks
+# ------------------------------------------------------------
 
 python = find_program('python3')
+
 checker = meson.project_source_root() / 'scripts' / 'check_imports.py'
 
 custom_target(

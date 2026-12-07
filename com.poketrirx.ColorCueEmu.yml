@@ -1,0 +1,45 @@
+id: com.poketrirx.ColorCueEmu
+
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+
+command: /app/bin/cc2_emu2.sh
+
+finish-args:
+  # Display
+  - --share=ipc
+  - --socket=wayland
+  - --socket=x11
+
+  # Audio
+  - --socket=pulseaudio
+
+  # Graphics acceleration
+  - --device=dri
+
+  # GTK integration
+  - --env=GTK_USE_PORTAL=1
+
+modules:
+  - name: boost
+    buildsystem: simple
+    build-commands:
+      - ./bootstrap.sh
+      - ./b2 -j $FLATPAK_BUILDER_N_JOBS install --prefix=/app
+    sources:
+      - type: archive
+        url: https://archives.boost.io/release/1.82.0/source/boost_1_82_0.tar.bz2
+        sha256: a6e1ab9b0860e6a2881dd7b21fe9f737a095e5f33a3a874afc6a345228597ee6
+
+  - name: colorcue-emu
+    buildsystem: meson
+    builddir: true
+    config-opts:
+      - --buildtype=release
+      - --prefix=/app
+      - -Dbuild_tests=false
+      - -Dbuild_sfml=false
+    sources:
+      - type: dir
+        path: .

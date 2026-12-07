@@ -44,7 +44,7 @@ namespace
     GtkApplication* CreateApplication()
     {
         GtkApplication* application = gtk_application_new(
-            "org.compucolor.cc2emu",
+            "com.poketrirx.ColorCueEmu",
             G_APPLICATION_DEFAULT_FLAGS
         );
 
