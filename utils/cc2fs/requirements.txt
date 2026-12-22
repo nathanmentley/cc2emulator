@@ -1,0 +1,2 @@
+# FUSE bindings for Python
+fusepy>=3.0.1
