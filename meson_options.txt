@@ -4,10 +4,3 @@ option(
     value: true,
     description: 'Build unit tests'
 )
-
-option(
-    'build_sfml',
-    type: 'boolean',
-    value: true,
-    description: 'Build the SFML application'
-)

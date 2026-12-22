@@ -43,7 +43,6 @@ testHeaderLib = declare_dependency(
 # ------------------------------------------------------------
 
 build_tests = get_option('build_tests')
-build_sfml = get_option('build_sfml')
 
 # ------------------------------------------------------------
 # Memory implementation
@@ -448,7 +447,6 @@ endif
 # ------------------------------------------------------------
 
 appIncludeDirs = include_directories(
-    'src/Compucolor.Impl.App.Sfml',
     'src/Compucolor.Impl.Compucolor',
     'src/Compucolor.Impl.Crt',
     'src/Compucolor.Impl.Floppy',
@@ -600,58 +598,7 @@ if build_tests
     test('Compucolor.Impl.Tests.App', appSettingsTests)
 endif
 
-# ------------------------------------------------------------
-# SFML application
-#
-# Optional. Can be disabled for the GTK Flatpak build.
-# ------------------------------------------------------------
-
-if build_sfml
-
-    sfmlGraphicsDep = dependency('sfml-graphics')
-
-    # The imgui-sfml wrap looks up SFML as 'sfml'.
-    # Reuse the system SFML instead of building another.
-    meson.override_dependency('sfml', sfmlGraphicsDep)
-
-    # Configure imgui as a static library.
-    imguiDep = dependency(
-        'imgui',
-        fallback: ['imgui', 'imgui_dep'],
-        default_options: ['default_library=static']
-    )
-
-    imguiSfmlDep = dependency(
-        'imgui-sfml',
-        fallback: ['imgui-sfml', 'imgui_sfml_dep'],
-        default_options: ['default_library=static']
-    )
-
-    executable(
-        'Compucolor.Impl.App.Sfml',
-        [
-            'src/Compucolor.Impl.App.Sfml/AudioOutput.cpp',
-            'src/Compucolor.Impl.App.Sfml/Display.cpp',
-            'src/Compucolor.Impl.App.Sfml/ErrorHandler.cpp',
-            'src/Compucolor.Impl.App.Sfml/Gui.cpp',
-            'src/Compucolor.Impl.App.Sfml/KeyboardTranslator.cpp',
-            'src/Compucolor.Impl.App.Sfml/main.cpp',
-            'src/Compucolor.Impl.App.Sfml/Program.cpp'
-        ],
-        cpp_args: ['-UIMGUI_API'],
-        dependencies: [
-            sfmlGraphicsDep,
-            dependency('sfml-audio'),
-            imguiSfmlDep,
-            dependency('threads'),
-            publicHeaderLib,
-            appSharedDep
-        ],
-        install: true,
-        install_dir: bindir
-    )
-
-endif
+# (SFML application removed; GTK is the supported UI.)
 
 # ------------------------------------------------------------
 # GTK application

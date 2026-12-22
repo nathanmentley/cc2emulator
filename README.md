@@ -28,7 +28,6 @@ Dependencies:
 - Boost (`filesystem`, `json`, `dll`)
 - GoogleTest and GoogleMock (tests)
 - Python 3 (build-time include check)
-- Dear ImGui and imgui-sfml (Meson subprojects in `subprojects/`; no separate install needed)
 
 The install prefix is hard-coded to `dist/` inside the project by `meson.build`, so a Meson `--prefix` flag has no effect.
 
@@ -140,7 +139,7 @@ Debug → Record trace turns on bounded CPU-instruction and I/O-port capture (th
 | Plugin paths | `./app.config` (relative paths such as `plugins/libCompucolor.Impl.Floppy`) |
 | Default disks | `./disks/chomp.ccvf` and `./disks/life.ccvf` |
 | ROM images | Source copies in `data/roms/`; both system ROMs and fonts are compiled into `Roms.cpp` / `FontRom.cpp`, so the installed `roms/` directory is informational. The Compucolor ROM code is copyrighted; see the notice at the top of `src/Compucolor.Impl.Compucolor/Roms.cpp`. |
-| Installed apps | `dist/bin/Compucolor.Impl.App.Sfml`, `dist/bin/Compucolor.Impl.App.Headless`, `dist/plugins/`, `dist/disks/`, `dist/cc2_emu.sh`, `dist/cc2_replay.sh` |
+| Installed apps | `dist/bin/Compucolor.Impl.App.Gtk`, `dist/bin/Compucolor.Impl.App.Headless`, `dist/plugins/`, `dist/disks/`, `dist/cc2_replay.sh` |
 
 Settings keys and defaults: `window_scale=4`, `fullscreen=false`, `smooth_scaling=false`, `theme=3`, `crt_effects=true`, `crt_scanlines=true`, `crt_fuzz=true`, `crt_vignette=true`, `crt_glow=true`, `crt_scanline_intensity=6`, `crt_fuzz_intensity=25`, `crt_vignette_intensity=12`, `crt_glow_intensity=63`, `charset=standard`, `rom_version=v8.79`, `speed_regulated=true`, `joystick_enabled=false`, `onscreen_keyboard_model=deluxe`, `onscreen_keyboard_size=medium`, `disk_a_path=disks/chomp.ccvf`, `disk_b_path=disks/life.ccvf`, `last_disk_dir` empty, `state_path` empty, `sound_enabled=true`, `sound_volume=50`. `theme` is an index from 0–9: Standard, Synthwave, Gruvbox, WarmRetro, Amber Terminal, Green Phosphor, Commodore 64, CGA, Solarized Dark and Nord; it is applied at startup. `charset=lowercase` selects the alternate font; `rom_version=v6.78` selects the older ROM and its 3-phase floppy stepper. `onscreen_keyboard_model` accepts `basic`, `enhanced` or `deluxe`; the on-screen keyboard panel's Model and Size combos update these values. Settings are written on clean exit, not after every change. The older `crt_intensity` key is ignored in favour of the four per-layer intensity keys.
 
@@ -180,7 +179,6 @@ This project was built using the following reference points and resources:
 - [jtbattle/ccemu](https://github.com/jtbattle/ccemu) — Compucolor emulator implementation used as a reference point.
 - [Compucolor.org](https://www.compucolor.org) — documentation and community resources for the Compucolor II.
 - [superzazu/8080](https://github.com/superzazu/8080) — Intel 8080 CPU emulation core used by this project, wrapped by the local Intel8080 plugin.
-- [Dear ImGui](https://github.com/ocornut/imgui) and [ImGui-SFML](https://github.com/eliasdaler/imgui-sfml) — UI libraries used by the SFML frontend.
 
 Thanks to their authors and maintainers for preserving and documenting the platform.
 

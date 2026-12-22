@@ -39,7 +39,6 @@ modules:
       - --buildtype=release
       - --prefix=/app
       - -Dbuild_tests=false
-      - -Dbuild_sfml=false
     sources:
       - type: dir
         path: .

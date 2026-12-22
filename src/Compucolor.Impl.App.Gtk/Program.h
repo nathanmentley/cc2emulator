@@ -3,8 +3,10 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -101,6 +103,19 @@ namespace Compucolor::Impl::App::Gtk
             mutable std::map<guint, std::chrono::steady_clock::time_point>
                 _oneShotKeyPressTimes;
 
+            // Serialized key input queue. The CC2 keyboard matrix is scanned by
+            // software; overlapping key transitions can produce phantom chars.
+            struct QueuedKeyEvent {
+                guint physical = 0;
+                bool down = false;
+                std::vector<EmulatedKey> keys;
+            };
+
+            mutable std::deque<QueuedKeyEvent> _keyEventQueue;
+            mutable std::optional<guint> _queueActivePhysical;
+            mutable std::chrono::steady_clock::time_point _queueActiveSince{};
+            mutable std::chrono::steady_clock::time_point _queueLastRelease{};
+
             guint _housekeepingTimer = 0;
             guint _uiTimer = 0;
             bool _running = false;
@@ -141,6 +156,15 @@ namespace Compucolor::Impl::App::Gtk
             ) const;
 
             void ReleasePhysicalKey(guint physical) const;
+
+            void ApplyPressPhysicalKeys(
+                guint physical,
+                std::vector<EmulatedKey> keys
+            ) const;
+
+            void ForceReleasePhysicalKey(guint physical) const;
+
+            void DrainKeyQueue() const;
 
             // GUI-driven key injection. Replay owns the keyboard while active,
             // so virtual presses obey the same gate as host key events.

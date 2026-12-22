@@ -51,6 +51,13 @@ std::string Settings::DefaultPath()
         return (fs::path(home) / ".config" / "cc2emu" / "settings.config").string();
     }
 
+    // Flatpak sandbox fallback (per-app persistent config mount).
+    std::error_code error;
+    if (fs::is_directory("/var/config", error))
+    {
+        return (fs::path("/var/config") / "cc2emu" / "settings.config").string();
+    }
+
     return "settings.config";
 }
 

@@ -186,8 +186,14 @@ std::optional<char> Compucolor::Impl::App::Gtk::KeyboardTranslator::ToAscii(
     if (lower >= GDK_KEY_a && lower <= GDK_KEY_z)
     {
         const int offset = static_cast<int>(lower - GDK_KEY_a);
+        const bool producedUpper = keyval >= GDK_KEY_A && keyval <= GDK_KEY_Z;
+        const bool producedLower = keyval >= GDK_KEY_a && keyval <= GDK_KEY_z;
+        const bool pcShifted = producedUpper || (!producedLower && shift);
 
-        return static_cast<char>((!shift ? 'A' : 'a') + offset);
+        // Inverted for the CC2 typewriter layout: unshifted PC keys produce
+        // uppercase letters (no Caps Lock needed), shifted PC keys produce
+        // lowercase letters.
+        return static_cast<char>((pcShifted ? 'a' : 'A') + offset);
     }
 
     int digit = 0;

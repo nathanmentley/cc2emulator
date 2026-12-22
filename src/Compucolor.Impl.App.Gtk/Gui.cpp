@@ -533,18 +533,18 @@ void Gui::ToggleDiskPanel()
     UpdateActions();
 }
 
-void Gui::SetJoystickEnabled(const bool enabled)
+void Gui::SetJoystickEnabled(const bool /*enabled*/)
 {
-    _settings->SetBool("joystick_enabled", enabled);
-    _emulator.SetJoystickEnabled(enabled);
-    ShowStatus(std::string("Joystick emulation ") + (enabled ? "enabled" : "disabled"));
+    // Joystick is temporarily hidden/disabled until the feature is reliable.
+    _settings->SetBool("joystick_enabled", false);
+    _emulator.SetJoystickEnabled(false);
     UpdateActions();
     SyncPreferences();
 }
 
 void Gui::ToggleJoystick()
 {
-    SetJoystickEnabled(!_settings->GetBool("joystick_enabled"));
+    SetJoystickEnabled(false);
 }
 
 void Gui::SetJoystickReadout(
@@ -1076,7 +1076,6 @@ void Gui::UpdateActions()
 
     SetToggleState("pause", _emulator.IsPaused());
     SetToggleState("real-speed", _emulator.IsSpeedRegulated());
-    SetToggleState("joystick", _settings->GetBool("joystick_enabled"));
     SetToggleState("sound", _settings->GetBool("sound_enabled"));
     SetToggleState("fullscreen", _settings->GetBool("fullscreen"));
     SetToggleState("smooth", _settings->GetBool("smooth_scaling"));
@@ -1163,9 +1162,6 @@ void Gui::BuildMenu()
     });
     AddToggleAction("real-speed", _emulator.IsSpeedRegulated(), [this](const bool enabled) {
         SetRealSpeed(enabled);
-    });
-    AddToggleAction("joystick", _settings->GetBool("joystick_enabled"), [this](const bool enabled) {
-        SetJoystickEnabled(enabled);
     });
 
     AddToggleAction("record-trace", _debugRecording, [this](const bool) {
@@ -1290,8 +1286,6 @@ void Gui::BuildMenu()
     g_menu_append(machine, nullptr, nullptr);
     g_menu_append(machine, "Pause", "win.pause");
     g_menu_append(machine, "Real Speed", "win.real-speed");
-    g_menu_append(machine, nullptr, nullptr);
-    g_menu_append(machine, "Joystick (mouse)", "win.joystick");
     g_menu_append_submenu(menu, "Machine", G_MENU_MODEL(machine));
     g_object_unref(machine);
 
@@ -2146,12 +2140,7 @@ void Gui::BuildPreferences()
         "Turn off to run the CPU as fast as possible."
     );
 
-    check(
-        "Enable joystick (mouse)",
-        _prefJoystick,
-        "Mouse X/Y map to the joystick DACs: left edge 0, right edge 255, top 255, bottom 0. "
-        "The left mouse button is FIRE. Live input is ignored while replay is active."
-    );
+    // Joystick UI hidden for now (feature incomplete).
 
     GtkWidget* close = gtk_button_new_with_label("Close");
     gtk_widget_set_halign(close, GTK_ALIGN_END);
@@ -2189,7 +2178,6 @@ void Gui::BuildHelpWindow()
 
     text << "\nPC KEYS ON THE COMPUCOLOR\n";
     text << "  On-screen keyboard: mouse access to every CC2 key, including unmapped ones\n";
-    text << "  Joystick: mouse X/Y and left button drive the optional add-on\n";
     text << "  Right Windows key: REPEAT; left Windows key: AUTO\n";
     text << "  Ctrl: CONTROL; Shift: SHIFT\n";
     text << "  Symbols follow the printed character, e.g. Shift+; is ':' and Shift+7 is '&'\n";
@@ -2337,10 +2325,6 @@ void Gui::SyncPreferences()
         GTK_CHECK_BUTTON(_prefSpeed),
         _emulator.IsSpeedRegulated()
     );
-    gtk_check_button_set_active(
-        GTK_CHECK_BUTTON(_prefJoystick),
-        _settings->GetBool("joystick_enabled")
-    );
 
     _updatingControls = false;
 }
@@ -2391,10 +2375,6 @@ void Gui::OnPreferenceToggled(GtkCheckButton* button, gpointer userData)
     else if (button == GTK_CHECK_BUTTON(self->_prefSpeed))
     {
         self->SetRealSpeed(active);
-    }
-    else if (button == GTK_CHECK_BUTTON(self->_prefJoystick))
-    {
-        self->SetJoystickEnabled(active);
     }
 }
 
@@ -2683,9 +2663,7 @@ void Gui::BuildDebugWindows()
         gtk_expander_set_child(GTK_EXPANDER(filters), filterBox);
         gtk_box_append(GTK_BOX(content), filters);
 
-        _portJoystickLabel = MakeLabel("Live joystick: disabled", true);
-        gtk_label_set_wrap(GTK_LABEL(_portJoystickLabel), TRUE);
-        gtk_box_append(GTK_BOX(content), _portJoystickLabel);
+        _portJoystickLabel = nullptr;
         gtk_box_append(
             GTK_BOX(content),
             MakeLabel("Newest first - 512 entries buffered", true)
@@ -3005,15 +2983,12 @@ void Gui::UpdatePortDebug()
     _debug->SetPortFilter(_portFilter);
     gtk_check_button_set_active(GTK_CHECK_BUTTON(_portRecord), _debugRecording);
 
-    std::ostringstream joystick;
-    joystick << "Live joystick: "
-             << (_settings->GetBool("joystick_enabled") ? "enabled" : "disabled")
-             << "  X " << FormatHex(_joystickReadoutX, 2)
-             << " (" << static_cast<unsigned int>(_joystickReadoutX) << ")"
-             << "  Y " << FormatHex(_joystickReadoutY, 2)
-             << " (" << static_cast<unsigned int>(_joystickReadoutY) << ")"
-             << "  FIRE " << (_joystickReadoutFire ? "pressed" : "released");
-    gtk_label_set_text(GTK_LABEL(_portJoystickLabel), joystick.str().c_str());
+    if (_portJoystickLabel != nullptr)
+    {
+        std::ostringstream joystick;
+        joystick << "Live joystick: disabled (future feature)";
+        gtk_label_set_text(GTK_LABEL(_portJoystickLabel), joystick.str().c_str());
+    }
     gtk_label_set_text(
         GTK_LABEL(_portTriggered),
         _debug->IsPortTriggered() ? "Triggered: yes" : "Triggered: no"
@@ -3243,7 +3218,7 @@ void Gui::ApplyMachineSettings()
 {
     _emulator.SetLowercaseCharset(_settings->GetString("charset") == "lowercase");
     _emulator.SetSpeedRegulated(_settings->GetBool("speed_regulated"));
-    _emulator.SetJoystickEnabled(_settings->GetBool("joystick_enabled"));
+    _emulator.SetJoystickEnabled(false);
 
     if (_settings->GetString("rom_version") == "v6.78")
     {

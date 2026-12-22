@@ -210,7 +210,6 @@ namespace Compucolor::Impl::App::Gtk
             GtkWidget* _prefCharset = nullptr;
             GtkWidget* _prefRom = nullptr;
             GtkWidget* _prefSpeed = nullptr;
-            GtkWidget* _prefJoystick = nullptr;
             bool _updatingControls = false;
 
             GtkWindow* _helpWindow = nullptr;

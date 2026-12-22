@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <iostream>
 #include <stdexcept>
 #include <utility>
 
@@ -34,6 +35,10 @@ using Compucolor::Impl::App::Gtk::ThemeFromInt;
 namespace
 {
     constexpr auto OneShotKeyTimeout = std::chrono::milliseconds(200);
+    // Keep keys held long enough for the CC2 keyboard scan to observe them,
+    // but short enough to not bottleneck fast typing.
+    constexpr auto MinKeyHoldTime = std::chrono::milliseconds(30);
+    constexpr auto MinKeyGapTime = std::chrono::milliseconds(20);
 
     bool IsOneShotPhysicalKey(const guint keyval)
     {
@@ -250,13 +255,17 @@ void Program::InstallInputControllers()
         return;
     }
 
+    gtk_widget_set_focusable(display, TRUE);
     gtk_widget_set_focus_on_click(display, TRUE);
 
+    // Attach to the main window so keyboard input still reaches the emulator
+    // after interacting with menus or panel buttons. BUBBLE phase lets text
+    // entries and menu navigation handle keys before we see them.
     GtkEventController* key = gtk_event_controller_key_new();
-    gtk_event_controller_set_propagation_phase(key, GTK_PHASE_CAPTURE);
+    gtk_event_controller_set_propagation_phase(key, GTK_PHASE_BUBBLE);
     g_signal_connect(key, "key-pressed", G_CALLBACK(OnKeyPressed), this);
     g_signal_connect(key, "key-released", G_CALLBACK(OnKeyReleased), this);
-    gtk_widget_add_controller(display, key);
+    gtk_widget_add_controller(GTK_WIDGET(_window), key);
 
     GtkEventController* motion = gtk_event_controller_motion_new();
     g_signal_connect(motion, "motion", G_CALLBACK(OnMotion), this);
@@ -268,9 +277,24 @@ void Program::InstallInputControllers()
     g_signal_connect(click, "released", G_CALLBACK(OnClickReleased), this);
     gtk_widget_add_controller(display, GTK_EVENT_CONTROLLER(click));
 
+    // Release held keys when the window loses focus (e.g. Alt-Tab), not when
+    // focus moves between widgets inside the window.
     GtkEventController* focus = gtk_event_controller_focus_new();
     g_signal_connect(focus, "leave", G_CALLBACK(OnFocusLeave), this);
-    gtk_widget_add_controller(display, focus);
+    g_signal_connect(
+        focus,
+        "enter",
+        G_CALLBACK(+[](GtkEventControllerFocus*, gpointer userData) {
+            auto* self = static_cast<Program*>(userData);
+
+            if (self != nullptr && self->_gui != nullptr)
+            {
+                self->_gui->FocusDisplay();
+            }
+        }),
+        this
+    );
+    gtk_widget_add_controller(GTK_WIDGET(_window), focus);
 }
 
 void Program::ApplyWindowChange()
@@ -495,6 +519,14 @@ bool Program::ProcessKeyPress(
         return true;
     }
 
+    // Ctrl is handled as a host/modifier key; forwarding it separately makes it
+    // easy to get stuck (swallowed release) and turns fast typing into Ctrl+char
+    // graphics (e.g. D -> diamond).
+    if (keyval == GDK_KEY_Control_L || keyval == GDK_KEY_Control_R)
+    {
+        return true;
+    }
+
     const bool shift = (state & GDK_SHIFT_MASK) != 0;
 
     // Digits and punctuation go through their character so PC symbols land on
@@ -558,7 +590,68 @@ void Program::PressPhysicalKeys(
     std::vector<EmulatedKey> keys
 ) const
 {
-    // Ignore repeated key-pressed events for an already-held physical key.
+    // Ignore repeats while the key is already active or queued as pressed.
+    if (_queueActivePhysical.has_value() && _queueActivePhysical.value() == physical)
+    {
+        return;
+    }
+
+    const bool alreadyQueued = std::any_of(
+        _keyEventQueue.begin(),
+        _keyEventQueue.end(),
+        [physical](const QueuedKeyEvent& event) {
+            return event.physical == physical && event.down;
+        }
+    );
+
+    if (alreadyQueued)
+    {
+        return;
+    }
+
+    _keyEventQueue.push_back(QueuedKeyEvent{physical, true, std::move(keys)});
+    DrainKeyQueue();
+}
+
+void Program::ReleasePhysicalKey(const guint physical) const
+{
+    // Coalesce duplicate releases and drop releases for never-pressed keys.
+    const bool active = _queueActivePhysical.has_value() && _queueActivePhysical.value() == physical;
+    const bool queuedPress = std::any_of(
+        _keyEventQueue.begin(),
+        _keyEventQueue.end(),
+        [physical](const QueuedKeyEvent& event) {
+            return event.physical == physical && event.down;
+        }
+    );
+
+    if (!active && !queuedPress)
+    {
+        return;
+    }
+
+    const bool alreadyQueued = std::any_of(
+        _keyEventQueue.begin(),
+        _keyEventQueue.end(),
+        [physical](const QueuedKeyEvent& event) {
+            return event.physical == physical && !event.down;
+        }
+    );
+
+    if (alreadyQueued)
+    {
+        return;
+    }
+
+    _keyEventQueue.push_back(QueuedKeyEvent{physical, false, {}});
+    DrainKeyQueue();
+}
+
+void Program::ApplyPressPhysicalKeys(
+    const guint physical,
+    std::vector<EmulatedKey> keys
+) const
+{
     if (_pressedKeys.contains(physical))
     {
         return;
@@ -585,7 +678,7 @@ void Program::PressPhysicalKeys(
     _pressedKeys.emplace(physical, std::move(keys));
 }
 
-void Program::ReleasePhysicalKey(const guint physical) const
+void Program::ForceReleasePhysicalKey(const guint physical) const
 {
     const auto physicalIt = _pressedKeys.find(physical);
 
@@ -594,8 +687,11 @@ void Program::ReleasePhysicalKey(const guint physical) const
         return;
     }
 
-    for (const EmulatedKey key : physicalIt->second)
+    // Release in reverse order (letter before Shift) so modifier row 16
+    // doesn't drop early while the main key is still pending scan.
+    for (auto it = physicalIt->second.rbegin(); it != physicalIt->second.rend(); ++it)
     {
+        const EmulatedKey key = *it;
         const auto countIt = _keyPressCounts.find(key);
 
         if (countIt == _keyPressCounts.end())
@@ -686,8 +782,10 @@ void Program::ReleaseVirtualKey(const VirtualKeySource source) const
         return;
     }
 
-    for (const EmulatedKey key : virtualIt->second)
+    // Release in reverse order (letter before modifiers).
+    for (auto it = virtualIt->second.rbegin(); it != virtualIt->second.rend(); ++it)
     {
+        const EmulatedKey key = *it;
         const auto countIt = _keyPressCounts.find(key);
 
         if (countIt == _keyPressCounts.end())
@@ -716,10 +814,28 @@ void Program::ReleaseVirtualKey(const VirtualKeySource source) const
 
 void Program::ReleaseAllKeys() const
 {
-    // Every key in this map is currently logically pressed in the emulator.
+    // Release non-modifiers first so row-16 modifiers don't drop before a
+    // pending main-key scan is observed.
+    std::vector<EmulatedKey> keys;
+    keys.reserve(_keyPressCounts.size());
     for (const auto& [key, count] : _keyPressCounts)
     {
         (void)count;
+        keys.push_back(key);
+    }
+
+    std::sort(keys.begin(), keys.end(), [](const EmulatedKey a, const EmulatedKey b) {
+        const auto isMod = [](const EmulatedKey k) {
+            return k == CompucolorIIKey::Shift ||
+                   k == CompucolorIIKey::Ctrl ||
+                   k == CompucolorIIKey::Capslock ||
+                   k == CompucolorIIKey::Repeat;
+        };
+        return isMod(a) < isMod(b);
+    });
+
+    for (const EmulatedKey key : keys)
+    {
         _inputRecorder->Record(
             false,
             key,
@@ -728,6 +844,9 @@ void Program::ReleaseAllKeys() const
         _emulator->OnKeyUp(key);
     }
 
+    _keyEventQueue.clear();
+    _queueActivePhysical.reset();
+    _queueLastRelease = {};
     _pressedKeys.clear();
     _pressedVirtualKeys.clear();
     _keyPressCounts.clear();
@@ -736,6 +855,64 @@ void Program::ReleaseAllKeys() const
     // The panel's latched buttons must not stay highlighted after a focus
     // loss, replay transition or clean shutdown released the real keys.
     _gui->ResetOnScreenKeyboardModifiers();
+}
+
+void Program::DrainKeyQueue() const
+{
+    const auto now = std::chrono::steady_clock::now();
+
+    while (!_keyEventQueue.empty())
+    {
+        // If a key is active, release it before pressing another key.
+        if (_queueActivePhysical.has_value())
+        {
+            if (now - _queueActiveSince < MinKeyHoldTime)
+            {
+                break;
+            }
+
+            const auto releaseIt = std::find_if(
+                _keyEventQueue.begin(),
+                _keyEventQueue.end(),
+                [this](const QueuedKeyEvent& event) {
+                    return !event.down && event.physical == _queueActivePhysical.value();
+                }
+            );
+
+            if (releaseIt == _keyEventQueue.end())
+            {
+                // No release queued yet; keep holding.
+                break;
+            }
+
+            ForceReleasePhysicalKey(_queueActivePhysical.value());
+            _queueActivePhysical.reset();
+            _queueLastRelease = now;
+            _keyEventQueue.erase(releaseIt);
+            continue;
+        }
+
+        const QueuedKeyEvent event = _keyEventQueue.front();
+
+        if (event.down)
+        {
+            if (_queueLastRelease.time_since_epoch().count() != 0 &&
+                now - _queueLastRelease < MinKeyGapTime)
+            {
+                break;
+            }
+
+            _keyEventQueue.pop_front();
+            ApplyPressPhysicalKeys(event.physical, event.keys);
+            _queueActivePhysical = event.physical;
+            _queueActiveSince = now;
+            continue;
+        }
+
+        // Release for a key that is no longer active; just drop it.
+        _keyEventQueue.pop_front();
+        ForceReleasePhysicalKey(event.physical);
+    }
 }
 
 void Program::ReleaseStuckOneShotKeys() const
@@ -956,6 +1133,7 @@ gboolean Program::OnHousekeeping(gpointer userData)
         return G_SOURCE_REMOVE;
     }
 
+    self->DrainKeyQueue();
     self->ReleaseStuckOneShotKeys();
     self->UpdateJoystick();
 
@@ -990,6 +1168,7 @@ gboolean Program::OnUiTick(gpointer userData)
     }
 
     self->_gui->Update();
+    (void)self->_settings->Save(self->_settingsPath);
 
     return G_SOURCE_CONTINUE;
 }
@@ -1104,6 +1283,9 @@ void Program::OnClickPressed(
     (void)x;
     (void)y;
 
+    // Don't claim the sequence; claiming can block motion updates.
+    gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_DENIED);
+
     auto* self = static_cast<Program*>(userData);
 
     if (self == nullptr ||
@@ -1134,6 +1316,7 @@ void Program::OnClickReleased(
     (void)pressCount;
     (void)x;
     (void)y;
+    gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_DENIED);
 
     auto* self = static_cast<Program*>(userData);
 
@@ -1242,7 +1425,10 @@ int Program::Run()
         _window = nullptr;
     }
 
-    _settings->Save(_settingsPath);
+    if (!_settings->Save(_settingsPath))
+    {
+        std::cerr << "Warning: failed to save settings to " << _settingsPath << '\n';
+    }
 
     return status == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
