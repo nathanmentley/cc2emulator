@@ -99,6 +99,36 @@ def command_extract(
     return 0
 
 
+def command_delete(image_path: str, file_spec: str) -> int:
+    try:
+        filesystem = load_filesystem(image_path)
+        entry = filesystem.delete_file(file_spec)
+        filesystem.image.save_ccvf(image_path)
+
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    print(f"Deleted {entry.spec} from {image_path}")
+    return 0
+
+
+def command_put(image_path: str, source_path: str, name: str | None) -> int:
+    try:
+        data = Path(source_path).read_bytes()
+        target_name = name or Path(source_path).name
+        filesystem = load_filesystem(image_path)
+        entry = filesystem.put_file(target_name, data)
+        filesystem.image.save_ccvf(image_path)
+
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    print(f"Wrote {entry.spec} ({len(data)} bytes) to {image_path}")
+    return 0
+
+
 def command_verify(path: str) -> int:
     try:
         filesystem = load_filesystem(path)
@@ -401,6 +431,25 @@ def main() -> int:
         help="output filename (defaults to NAME.TYPE)",
     )
 
+    delete_parser = subparsers.add_parser(
+        "delete",
+        help="delete a file from an FCS disk image (in place)",
+    )
+    delete_parser.add_argument("image", help="CCVF image path")
+    delete_parser.add_argument("file", help="FCS file specification")
+
+    put_parser = subparsers.add_parser(
+        "put",
+        help="copy a host file into an FCS disk image (in place)",
+    )
+    put_parser.add_argument("image", help="CCVF image path")
+    put_parser.add_argument("source", help="local file to write")
+    put_parser.add_argument(
+        "name",
+        nargs="?",
+        help="FCS file name (defaults to source filename, e.g. NAME.TYP)",
+    )
+
     verify_parser = subparsers.add_parser(
         "verify",
         help="check FCS filesystem allocation consistency",
@@ -472,6 +521,12 @@ def main() -> int:
             args.file,
             args.output,
         )
+
+    if args.command == "delete":
+        return command_delete(args.image, args.file)
+
+    if args.command == "put":
+        return command_put(args.image, args.source, args.name)
 
     if args.command == "verify":
         return command_verify(args.image)

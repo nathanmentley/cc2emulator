@@ -9,7 +9,7 @@ exposes the 400 logical 128-byte sectors.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -20,6 +20,7 @@ TRACK_COUNT = 40
 SECTORS_PER_TRACK = 10
 SECTOR_SIZE = 128
 SECTOR_COUNT = TRACK_COUNT * SECTORS_PER_TRACK
+TRACK_BYTES = 1920
 
 ID_MARK = 0x55
 DATA_MARK = 0x5A
@@ -198,11 +199,71 @@ def _decode_track(
     return sectors
 
 
+def _uart_encode_byte(value: int) -> list[int]:
+    bits = [0]  # start bit
+    bits += [(value >> i) & 1 for i in range(8)]
+    bits += [1]  # stop bit
+    return bits
+
+
+def _uart_encode_bytes(data: bytes) -> list[int]:
+    bits: list[int] = []
+    for b in data:
+        bits.extend(_uart_encode_byte(b))
+    return bits
+
+
+def _pack_bits_lsb_first(bits: list[int]) -> bytes:
+    out = bytearray((len(bits) + 7) // 8)
+    for i, bit in enumerate(bits):
+        if bit:
+            out[i // 8] |= 1 << (i % 8)
+    return bytes(out)
+
+
+def _build_id_block(track: int, sector: int) -> bytes:
+    payload = bytes([ID_MARK, track & 0xFF, sector & 0xFF])
+    crc = crc16_ccitt(payload)
+    return payload + bytes([(crc >> 8) & 0xFF, crc & 0xFF])
+
+
+def _build_data_block(data: bytes) -> bytes:
+    if len(data) != SECTOR_SIZE:
+        raise ValueError(f"Sector data must be {SECTOR_SIZE} bytes")
+    payload = bytes([DATA_MARK]) + data
+    crc = crc16_ccitt(payload)
+    return payload + bytes([(crc >> 8) & 0xFF, crc & 0xFF])
+
+
+def encode_track(track_number: int, sector_data: dict[int, bytes]) -> bytes:
+    """Encode one physical track (10 sectors) into CCVF raw bitcell bytes."""
+    bits: list[int] = []
+
+    # Lead-in idle gap (mark bits) so decoder finds a long 1-run.
+    bits.extend([1] * 200)
+
+    for sector_number in range(SECTORS_PER_TRACK):
+        data = sector_data.get(sector_number, bytes(SECTOR_SIZE))
+        bits.extend(_uart_encode_bytes(_build_id_block(track_number, sector_number)))
+        bits.extend(_uart_encode_bytes(bytes([0xFF]) * ID_DUMMY_BYTES))
+        bits.extend(_uart_encode_bytes(_build_data_block(data)))
+        bits.extend([1] * 40)  # inter-sector gap
+
+    total = TRACK_BYTES * 8
+    if len(bits) < total:
+        bits.extend([1] * (total - len(bits)))
+    elif len(bits) > total:
+        bits = bits[:total]
+
+    return _pack_bits_lsb_first(bits[:total])
+
+
 @dataclass
 class SectorImage:
     """A decoded Compucolor II disk containing 400 logical sectors."""
 
     sectors: dict[int, bytes]
+    source: CCVFImage | None = None
 
     @classmethod
     def from_ccvf(cls, image: CCVFImage) -> "SectorImage":
@@ -227,7 +288,7 @@ class SectorImage:
                 f"Decoded {len(sectors)} sectors; expected {SECTOR_COUNT}"
             )
 
-        return cls(sectors=sectors)
+        return cls(sectors=sectors, source=image)
 
     def read_sector(self, number: int) -> bytes:
         """Read one logical sector, numbered 0 through 399."""
@@ -237,3 +298,36 @@ class SectorImage:
             )
 
         return self.sectors[number]
+
+    def write_sector(self, number: int, data: bytes) -> None:
+        """Write one logical 128-byte sector."""
+        if not 0 <= number < SECTOR_COUNT:
+            raise IndexError(
+                f"Logical sector must be between 0 and {SECTOR_COUNT - 1}"
+            )
+        if len(data) != SECTOR_SIZE:
+            raise ValueError(f"Sector must be {SECTOR_SIZE} bytes")
+        self.sectors[number] = bytes(data)
+
+    def save_ccvf(self, path, label: str | None = None) -> None:
+        """Save the decoded sectors back to a CCVF image.
+
+        Rebuilds physical tracks 1-40 from logical sectors. Track 0 is
+        preserved from the source image when available.
+        """
+        from ccvf import CCVFImage
+
+        image = self.source if self.source is not None else CCVFImage(tracks={}, labels=[])
+
+        for physical_track in range(1, TRACK_COUNT + 1):
+            track_sectors = {
+                sector_number: self.sectors[(physical_track - 1) * SECTORS_PER_TRACK + sector_number]
+                for sector_number in range(SECTORS_PER_TRACK)
+            }
+            image.set_track(physical_track, encode_track(physical_track, track_sectors))
+
+        # Preserve track 0 if missing (not used by FCS, but keep image well-formed).
+        if 0 not in image.tracks:
+            image.set_track(0, bytes(TRACK_BYTES))
+
+        image.save(path, label=label)

@@ -3,8 +3,8 @@
 """
 Compucolor II File Control System (FCS).
 
-Reads FCS directory information from a decoded SectorImage.
-This implementation is read-only.
+Reads and updates FCS directory/file data on a decoded SectorImage.
+Write support is intentionally minimal (contiguous free-space layout).
 """
 
 from __future__ import annotations
@@ -199,8 +199,48 @@ class FCSFreeSpace:
     block_count: int
 
 
+def _u16le(value: int) -> bytes:
+    if not 0 <= value <= 0xFFFF:
+        raise ValueError(f"Value out of range for u16: {value}")
+    return bytes((value & 0xFF, (value >> 8) & 0xFF))
+
+
+def _encode_text_field(value: str, length: int, field: str) -> bytes:
+    value = value.upper()
+    if len(value) > length:
+        raise ValueError(f"{field} is too long: {value}")
+    try:
+        raw = value.encode("ascii")
+    except UnicodeEncodeError as exc:
+        raise ValueError(f"Invalid ASCII in {field}") from exc
+    return raw.ljust(length, b" ")
+
+
+def _encode_directory_entry(entry: FCSDirectoryEntry) -> bytes:
+    if not 0 <= entry.attribute <= 0xFF:
+        raise ValueError("Invalid directory attribute")
+    if not 0 <= entry.version <= MAX_VERSION:
+        raise ValueError("Invalid file version")
+    if not 0 <= entry.last_block_bytes <= SECTOR_SIZE:
+        raise ValueError("Invalid last block byte count")
+    if not 0 <= entry.spare <= 0xFF:
+        raise ValueError("Invalid spare byte")
+    data = bytearray(DIRECTORY_ENTRY_SIZE)
+    data[0] = entry.attribute
+    data[1:7] = _encode_text_field(entry.name, 6, "filename")
+    data[7:10] = _encode_text_field(entry.file_type, 3, "file type")
+    data[10] = entry.version
+    data[11:13] = _u16le(entry.start_block)
+    data[13:15] = _u16le(entry.block_count)
+    data[15] = entry.last_block_bytes
+    data[16:18] = _u16le(entry.load_address)
+    data[18:20] = _u16le(entry.start_address)
+    data[20] = entry.spare
+    return bytes(data)
+
+
 class FCSFilesystem:
-    """Read-only view of an FCS filesystem on a SectorImage."""
+    """View of an FCS filesystem on a SectorImage (read + basic write)."""
 
     def __init__(self, image: SectorImage):
         self.image = image
@@ -209,12 +249,19 @@ class FCSFilesystem:
         self.free_space: FCSFreeSpace | None = None
         self.warnings: list[str] = []
         self._files: list[FCSDirectoryEntry] = []
+        self._volume_entry_raw: bytes | None = None
 
         self._read_directory()
 
     def read_block(self, number: int) -> bytes:
         """Read one 128-byte FCS block."""
         return self.image.read_sector(number)
+
+    def write_block(self, number: int, data: bytes) -> None:
+        """Write one 128-byte FCS block."""
+        if len(data) != SECTOR_SIZE:
+            raise ValueError(f"Block must be {SECTOR_SIZE} bytes")
+        self.image.write_sector(number, bytes(data))
 
     def list_files(self) -> list[FCSDirectoryEntry]:
         """Return files in directory order."""
@@ -364,6 +411,195 @@ class FCSFilesystem:
 
         return errors
 
+    def _directory_capacity(self) -> int:
+        total = (self.max_directory_block + 1) * DIRECTORY_ENTRIES_PER_BLOCK
+        return total - 1  # volume entry in block 0
+
+    def _write_directory(self) -> None:
+        """Write directory blocks (volume, files, free space, end marker)."""
+        # Preserve the original volume entry bytes when possible so we don't
+        # corrupt volume-label metadata (the on-disk label field is 10 bytes).
+        if self._volume_entry_raw is not None and len(self._volume_entry_raw) == DIRECTORY_ENTRY_SIZE:
+            volume_raw = bytes(self._volume_entry_raw)
+        else:
+            vname = _encode_text_field(self.volume_label, 10, "volume label")
+            volume_raw = bytes([ATTR_VOLUME]) + vname + bytes(DIRECTORY_ENTRY_SIZE - 11)
+
+        entries: list[FCSDirectoryEntry] = []
+        entries.extend(self._files)
+
+        if self.free_space is not None and self.free_space.block_count > 0:
+            entries.append(FCSDirectoryEntry(
+                attribute=ATTR_FREE,
+                name="      ",
+                file_type="   ",
+                version=0,
+                start_block=self.free_space.start_block,
+                block_count=self.free_space.block_count,
+                last_block_bytes=0,
+                load_address=0,
+                start_address=0,
+                spare=0,
+            ))
+
+        # End marker entry
+        entries.append(FCSDirectoryEntry(
+            attribute=ATTR_END,
+            name="      ",
+            file_type="   ",
+            version=0,
+            start_block=0,
+            block_count=0,
+            last_block_bytes=0,
+            load_address=0,
+            start_address=0,
+            spare=0,
+        ))
+
+        slot_payloads: list[bytes] = [volume_raw] + [_encode_directory_entry(e) for e in entries]
+
+        max_entries = (self.max_directory_block + 1) * DIRECTORY_ENTRIES_PER_BLOCK
+        if len(slot_payloads) > max_entries:
+            raise ValueError("Directory is full; cannot write directory entries")
+
+        # Flatten entries into block slots in order.
+        slot = 0
+        for block_number in range(self.max_directory_block + 1):
+            block = bytearray(SECTOR_SIZE)
+            block[0] = block_number
+            block[1] = self.max_directory_block
+            for entry_number in range(DIRECTORY_ENTRIES_PER_BLOCK):
+                if slot < len(slot_payloads):
+                    raw = slot_payloads[slot]
+                else:
+                    # Unused slot: zeroed entry.
+                    raw = bytes(DIRECTORY_ENTRY_SIZE)
+                offset = DIRECTORY_HEADER_SIZE + entry_number * DIRECTORY_ENTRY_SIZE
+                block[offset:offset + DIRECTORY_ENTRY_SIZE] = raw
+                slot += 1
+            self.write_block(block_number, bytes(block))
+
+    def delete_file(self, spec: str | FileSpec) -> FCSDirectoryEntry:
+        """Delete a file and reclaim its space into free space.
+
+        Supports the common contiguous-free-space FCS layout. If the deleted
+        file is not adjacent to the single free-space region, deletion is
+        rejected to avoid creating unsupported fragmented free space.
+        """
+        entry = self.find_file(spec)
+        if entry.protected:
+            raise ValueError(f"{entry.spec}: file is protected")
+
+        start = entry.start_block
+        end = entry.start_block + entry.block_count
+
+        free = self.free_space
+        if entry.block_count == 0:
+            new_free = free
+        elif free is None:
+            new_free = FCSFreeSpace(start_block=start, block_count=entry.block_count)
+        else:
+            free_start = free.start_block
+            free_end = free.start_block + free.block_count
+            if end == free_start:
+                # File is immediately before free space.
+                new_free = FCSFreeSpace(start_block=start, block_count=free.block_count + entry.block_count)
+            elif free_end == start:
+                # File is immediately after free space.
+                new_free = FCSFreeSpace(start_block=free_start, block_count=free.block_count + entry.block_count)
+            else:
+                raise ValueError(
+                    f"{entry.spec}: cannot reclaim non-contiguous space "
+                    "(fragmented free space is not supported)"
+                )
+
+        self._files = [f for f in self._files if f is not entry]
+        self.free_space = new_free
+        self._write_directory()
+        return entry
+
+    def put_file(
+        self,
+        name: str,
+        data: bytes,
+        *,
+        load_address: int = 0,
+        start_address: int = 0,
+        protected: bool = False,
+    ) -> FCSDirectoryEntry:
+        """Write a new file into the image using contiguous free space.
+
+        `name` is an FCS file spec (NAME.TYPE or NAME.TYPE;VER). If version is
+        omitted, version 00 is used.
+        """
+        spec = FileSpec.parse(name)
+        version = 0 if spec.version is None else spec.version
+
+        # Avoid duplicate exact spec.
+        for existing in self._files:
+            if (
+                existing.name.upper() == spec.name and
+                existing.file_type.upper() == spec.type and
+                existing.version == version
+            ):
+                raise ValueError(f"File already exists: {spec.name}.{spec.type};{version:02X}")
+
+        if self.free_space is None or self.free_space.block_count <= 0:
+            raise ValueError("No free space available")
+
+        needed_blocks = max(1, (len(data) + SECTOR_SIZE - 1) // SECTOR_SIZE) if len(data) > 0 else 0
+        # Empty file: allocate 0 blocks.
+        if len(data) == 0:
+            needed_blocks = 0
+
+        if needed_blocks > self.free_space.block_count:
+            raise ValueError(
+                f"Not enough free space: need {needed_blocks} blocks, "
+                f"have {self.free_space.block_count}"
+            )
+
+        # Ensure directory has room for a new file entry.
+        # (volume + files + new file + free? + end)
+        max_entries = (self.max_directory_block + 1) * DIRECTORY_ENTRIES_PER_BLOCK
+        future_count = 1 + (len(self._files) + 1) + (1 if self.free_space.block_count - needed_blocks > 0 else 0) + 1
+        if future_count > max_entries:
+            raise ValueError("Directory is full")
+
+        start_block = self.free_space.start_block
+        # Write data blocks
+        remaining = data
+        for i in range(needed_blocks):
+            chunk = remaining[i * SECTOR_SIZE:(i + 1) * SECTOR_SIZE]
+            if len(chunk) < SECTOR_SIZE:
+                chunk = chunk + bytes(SECTOR_SIZE - len(chunk))
+            self.write_block(start_block + i, chunk)
+
+        last_block_bytes = (len(data) % SECTOR_SIZE) if len(data) > 0 else 0
+        if len(data) > 0 and last_block_bytes == 0:
+            last_block_bytes = SECTOR_SIZE
+
+        entry = FCSDirectoryEntry(
+            attribute=ATTR_PROTECTED_FILE if protected else ATTR_FILE,
+            name=spec.name,
+            file_type=spec.type,
+            version=version,
+            start_block=start_block if needed_blocks > 0 else 0,
+            block_count=needed_blocks,
+            last_block_bytes=last_block_bytes,
+            load_address=load_address & 0xFFFF,
+            start_address=start_address & 0xFFFF,
+            spare=0,
+        )
+
+        self._files.append(entry)
+
+        new_free_count = self.free_space.block_count - needed_blocks
+        new_free_start = self.free_space.start_block + needed_blocks
+        self.free_space = FCSFreeSpace(start_block=new_free_start, block_count=new_free_count) if new_free_count > 0 else None
+
+        self._write_directory()
+        return entry
+
     def _read_directory(self) -> None:
         first_block = self.read_block(0)
 
@@ -385,6 +621,7 @@ class FCSFilesystem:
                 f"found 0x{volume_entry[0]:02X}"
             )
 
+        self._volume_entry_raw = bytes(volume_entry)
         self.volume_label = _text(volume_entry[1:11], "volume label")
 
         for block_number in range(self.max_directory_block + 1):

@@ -108,3 +108,29 @@ class CCVFImage:
         return (
             data[index // 8] >> (index % 8)
         ) & 1
+
+    def set_track(self, number: int, data: bytes) -> None:
+        if not 0 <= number < TRACK_COUNT:
+            raise ValueError(f"Invalid track number {number}")
+        if len(data) != TRACK_BYTES:
+            raise ValueError(
+                f"Track {number} must be {TRACK_BYTES} bytes"
+            )
+        self.tracks[number] = bytes(data)
+
+    def save(self, path: str | Path, label: str | None = None) -> None:
+        """Write a CCVF image (raw track bitcells)."""
+        with open(path, "w", encoding="ascii") as f:
+            f.write("Compucolor Virtual Floppy Disk Image\n")
+            if label is None and self.labels:
+                label = self.labels[0]
+            if label:
+                f.write(f"Label {label}\n")
+
+            for track_number in range(TRACK_COUNT):
+                data = self.tracks.get(track_number, bytes(TRACK_BYTES))
+                if len(data) != TRACK_BYTES:
+                    raise ValueError(f"Track {track_number} has invalid size")
+                f.write(f"Track {track_number}\n")
+                for offset in range(0, len(data), 32):
+                    f.write(data[offset:offset + 32].hex().upper() + "\n")
