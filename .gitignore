@@ -8,3 +8,5 @@ subprojects/packagecache
 .venv/
 __pycache__/
 *.py[cod]
+*.PRG
+*.o

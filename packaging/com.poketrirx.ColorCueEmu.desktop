@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=ColorCue Emu
 Comment=Compucolor II emulator
-Exec=cc2_emu2.sh
+Exec=cc2_emu.sh
 Icon=com.poketrirx.ColorCueEmu
 Terminal=false
 Type=Application

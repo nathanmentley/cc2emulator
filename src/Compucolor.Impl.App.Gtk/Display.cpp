@@ -142,6 +142,11 @@ void Display::SetCrtIntensities(
     );
 }
 
+void Display::SetCrtBlackLevel(const int intensity)
+{
+    _crtBlackLevel = std::clamp(intensity, 0, 100);
+}
+
 void Display::SetCrtLayers(
     const bool scanlines,
     const bool fuzz,
@@ -307,6 +312,7 @@ void Display::RefreshPixbuf()
         settings.fuzzIntensity = _crtFuzzIntensity;
         settings.vignetteIntensity = _crtVignetteIntensity;
         settings.glowIntensity = _crtGlowIntensity;
+        settings.blackLevelIntensity = _crtBlackLevel;
         settings.noiseState = _noiseState;
 
         ApplyCrtEffects(

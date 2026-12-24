@@ -5,16 +5,16 @@
 
 #include "Hotkeys.h"
 
-using Compucolor::Impl::App::Sfml::HotkeyAction;
-using Compucolor::Impl::App::Sfml::HotkeyDefinitions;
-using Compucolor::Impl::App::Sfml::IsAltKey;
-using Compucolor::Impl::App::Sfml::MatchHotkey;
-using Compucolor::Impl::App::Sfml::ScaleHotkey;
-using Compucolor::Impl::App::Sfml::Shortcut;
+using Compucolor::Impl::App::Gtk::HotkeyAction;
+using Compucolor::Impl::App::Gtk::HotkeyDefinitions;
+using Compucolor::Impl::App::Gtk::IsAltKey;
+using Compucolor::Impl::App::Gtk::MatchHotkey;
+using Compucolor::Impl::App::Gtk::ScaleHotkey;
+using Compucolor::Impl::App::Gtk::Shortcut;
 
 namespace
 {
-    std::string Chord(const sf::Keyboard::Key key, const bool shift)
+    std::string Chord(const guint key, const bool shift)
     {
         return (shift ? "Shift+" : "") + std::to_string(static_cast<int>(key));
     }
@@ -27,7 +27,7 @@ TEST(Hotkeys, ChordsAreUnique) {
     //Act / Assert
     for (const auto& definition : HotkeyDefinitions)
     {
-        const std::string chord = Chord(definition.key, definition.shift);
+        const std::string chord = Chord(definition.keyval, definition.shift);
         EXPECT_TRUE(chords.insert(chord).second) << "Duplicate chord: " << chord;
     }
 }
@@ -43,18 +43,18 @@ TEST(Hotkeys, EveryActionHasShortcutAndDescription) {
 
 TEST(Hotkeys, MatchRequiresExactShiftState) {
     //Act / Assert
-    EXPECT_EQ(MatchHotkey(sf::Keyboard::Key::S, false), HotkeyAction::SmoothScaling);
-    EXPECT_EQ(MatchHotkey(sf::Keyboard::Key::S, true), HotkeyAction::SaveState);
-    EXPECT_EQ(MatchHotkey(sf::Keyboard::Key::Q, false), std::nullopt);
-    EXPECT_EQ(MatchHotkey(sf::Keyboard::Key::Q, true), HotkeyAction::Quit);
-    EXPECT_EQ(MatchHotkey(sf::Keyboard::Key::J, false), HotkeyAction::Joystick);
+    EXPECT_EQ(MatchHotkey(GDK_KEY_s, false), HotkeyAction::SmoothScaling);
+    EXPECT_EQ(MatchHotkey(GDK_KEY_s, true), HotkeyAction::SaveState);
+    EXPECT_EQ(MatchHotkey(GDK_KEY_q, false), std::nullopt);
+    EXPECT_EQ(MatchHotkey(GDK_KEY_q, true), HotkeyAction::Quit);
+    EXPECT_EQ(MatchHotkey(GDK_KEY_j, false), HotkeyAction::Joystick);
 }
 
 TEST(Hotkeys, AltKeysAreRecognizedAsTheHostModifier) {
     //Act / Assert
-    EXPECT_TRUE(IsAltKey(sf::Keyboard::Key::LAlt));
-    EXPECT_TRUE(IsAltKey(sf::Keyboard::Key::RAlt));
-    EXPECT_FALSE(IsAltKey(sf::Keyboard::Key::LControl));
+    EXPECT_TRUE(IsAltKey(GDK_KEY_Alt_L));
+    EXPECT_TRUE(IsAltKey(GDK_KEY_Alt_R));
+    EXPECT_FALSE(IsAltKey(GDK_KEY_Control_L));
 }
 
 TEST(Hotkeys, ScaleActionsAreContiguous) {

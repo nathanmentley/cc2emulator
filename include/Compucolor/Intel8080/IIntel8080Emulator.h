@@ -36,6 +36,8 @@ namespace Compucolor::Intel8080
 
             virtual bool IsInterruptPending() = 0;
 
+            virtual void CancelInterrupt(uint8_t opcode) = 0;
+
             virtual uint8_t GetPendingInterrupt() = 0;
 
             // Executes one instruction and returns the number of cycles it took.

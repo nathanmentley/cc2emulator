@@ -16,6 +16,7 @@ class MockIntel8080Emulator: public Compucolor::Intel8080::IIntel8080Emulator
         MOCK_METHOD(void, SetDebugSink, (std::shared_ptr<Compucolor::Debug::IDebugSink>), (override));
         MOCK_METHOD(Compucolor::Debug::CpuState, GetState, (), (const, override));
         MOCK_METHOD(void, RegisterInterrupt, (uint8_t), (override));
+        MOCK_METHOD(void, CancelInterrupt, (uint8_t), (override));
         MOCK_METHOD(bool, IsInterruptPending, (), (override));
         MOCK_METHOD(uint8_t, GetPendingInterrupt, (), (override));
         MOCK_METHOD(uint64_t, Step, (), (override));

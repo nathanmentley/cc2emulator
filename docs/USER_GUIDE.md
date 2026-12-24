@@ -35,7 +35,7 @@ Most keys are translated into Compucolor key presses. The emulator uses a US-lay
 - Shift is folded into the produced character chord and is not sent as a separate emulated press.
 - Multiple physical keys can hold the same emulated key; it is released only after all of them are released. All emulated keys are released when the window loses focus, closes or is recreated.
 
-If the PC layout differs from US, the character-based mapping may not match the printed symbols. Every `Alt` keydown, keyup and Alt chord is consumed by the host UI, including unbound chords. While ImGui needs the keyboard (for example, when typing in Preferences), shortcuts are suppressed but the Alt event is still swallowed.
+If the PC layout differs from US, the character-based mapping may not match the printed symbols. Every `Alt` keydown, keyup and Alt chord is consumed by the host UI, including unbound chords. While GUI needs the keyboard (for example, when typing in Preferences), shortcuts are suppressed but the Alt event is still swallowed.
 
 ### On-screen keyboard
 
@@ -43,7 +43,7 @@ View → **On-screen Keyboard** (`Alt`+`K`) opens a clickable key panel. Its **M
 
 ### Joystick
 
-Machine → **Joystick (mouse)** (`Alt`+`J`) enables an optional third-party joystick add-on. It is off by default so the stock machine behaves as before. While enabled, the mouse position within the emulated 384×256 screen maps to the joystick X/Y DAC values, and holding the left mouse button produces FIRE. The mapping uses ccemu's rounding: the last whole pixel inside the canvas maps to 254/1, while the canvas boundary maps to 255/0. Mouse movement in letterbox bars is clamped to the screen edge. The add-on is disabled during replay and while ImGui owns the mouse; FIRE is released on every gate transition so it cannot get stuck. Only `x`, `y` and `fire` are stored in save state; the enabled flag is a host preference.
+Machine → **Joystick (mouse)** (`Alt`+`J`) enables an optional third-party joystick add-on. It is off by default so the stock machine behaves as before. While enabled, the mouse position within the emulated 384×256 screen maps to the joystick X/Y DAC values, and holding the left mouse button produces FIRE. The mapping uses ccemu's rounding: the last whole pixel inside the canvas maps to 254/1, while the canvas boundary maps to 255/0. Mouse movement in letterbox bars is clamped to the screen edge. The add-on is disabled during replay and while GUI owns the mouse; FIRE is released on every gate transition so it cannot get stuck. Only `x`, `y` and `fire` are stored in save state; the enabled flag is a host preference.
 
 ### Hotkeys
 
@@ -72,7 +72,7 @@ Machine → **Joystick (mouse)** (`Alt`+`J`) enables an optional third-party joy
 | `Alt`+`I` | About |
 | `Alt`+`Shift`+`Q` | Quit |
 
-The menu bar scales with window height and overlays the top of the window; it is excluded from screenshots. Hide it with `Alt`+`M` if it gets in the way; a short status message reminds you how to bring it back. Help → Keyboard shows the same mapping reference in the application.
+The menu bar scales with window height and overlays the top of the window; it is excluded from screenshots. `Alt`+`M` hides or restores both the menu bar and bottom status strip for an unobstructed display. Help → **Keyboard** opens the Keyboard & shortcuts window, with host hotkeys and emulated-key mappings grouped separately. Help → **About** presents feature highlights, credits, license information and clickable reference links.
 
 ## Menus
 
@@ -184,13 +184,16 @@ SoundWare is an optional hardware add-on that produces audio by toggling a seria
 
 ### View
 
-Scale 1x–4x, Fullscreen, Smooth Scaling, CRT Effects, Disk Panel and Hide Menu. CRT Effects adds scanlines, animated grain, vignette and phosphor glow to the emulated screen only; ImGui and screenshots stay clean. Scanlines stay locked to the source rows, while fuzz rerolls every rendered frame. The Disk Panel is a floating window showing each drive's filename, a `*` for unsaved changes, and Mount/Eject/Save buttons. The menu bar also shows small status chips such as `PAUSED`, `UNREGULATED`, `SOUND OFF` and modified-disk markers when there is room.
+Scale 1x–4x, Fullscreen, Smooth Scaling, CRT Effects, Disk Panel and Hide Menu. Hide Menu also hides the bottom status strip; press `Alt`+`M` to restore both. CRT Effects adds scanlines, animated grain, vignette and phosphor glow to the emulated screen only; screenshots stay clean. Scanlines stay locked to the source rows, while fuzz rerolls every rendered frame. The Disk Panel is a floating window showing each drive's filename, a `*` for unsaved changes, and Mount/Eject/Save buttons. The menu bar also shows small status chips such as `PAUSED`, `UNREGULATED`, `SOUND OFF` and modified-disk markers when there is room.
 
 ### Settings → Preferences
 
-- **Display**: fullscreen, window scale 1–8, smooth scaling, a CRT effects master switch with individual Scanlines / Fuzz / Vignette / Phosphor glow toggles and intensity sliders, and a Theme combo (10 palettes for the eight hardware colors). The wider scale range is only available here or by editing `settings.config`. The saved theme is applied at startup. CRT effects are separate from the palette themes and do not affect screenshots.
-- **Sound**: enable sound and volume, disabled when sound is off.
-- **Machine**: character set (Standard or Lowercase), system ROM (v6.78 or v8.79) and Real Speed. Lowercase changes the font; the ROM choice also changes the floppy stepper geometry and triggers a hard reset.
+- Preferences is arranged as **Display**, **CRT effects**, **Sound**, **Machine** and **Keyboard** pages.
+- **Display**: fullscreen, window scale 1–8, smooth scaling and a Theme combo (10 palettes for the eight hardware colors). The wider scale range is only available here or by editing `settings.config`. The saved theme is applied at startup.
+- **CRT effects**: master switch, a **Black level** control, and individual Scanlines / Fuzz / Vignette / Phosphor glow toggles with intensity sliders. Black level lifts only near-black pixels in the processed display so the CRT effects remain visible against the Standard theme's true black. Set it to zero for pure black. Palette colors and raw screenshots are unchanged.
+- **Sound**: enable SoundWare audio and set volume; the volume control is disabled when sound is off.
+- **Machine**: character set (Standard or Lowercase), system ROM (v6.78 or v8.79) and Real Speed. Lowercase changes the font; the ROM choice also changes floppy stepper geometry and triggers a hard reset.
+- **Keyboard**: capture a host key or key chord, choose its Compucolor key, and optionally hold Compucolor Shift with it. Custom overrides take priority over the built-in layout; keys without overrides keep their defaults. Alt remains reserved for emulator shortcuts. Use **Reset to defaults** to remove all overrides.
 
 ## Settings file
 
@@ -210,6 +213,7 @@ Settings live in `$XDG_CONFIG_HOME/cc2emu/settings.config`, otherwise `$HOME/.co
 | `crt_fuzz_intensity` | `25` | Fuzz strength, clamped to 0–100 |
 | `crt_vignette_intensity` | `12` | Vignette strength, clamped to 0–100 |
 | `crt_glow_intensity` | `63` | Phosphor glow strength, clamped to 0–100 |
+| `crt_black_level` | `25` | Near-black lift in the CRT-processed display, clamped to 0–100; zero preserves pure black |
 | `theme` | `3` | Palette index 0–9: Standard, Synthwave, Gruvbox, WarmRetro, Amber Terminal, Green Phosphor, Commodore 64, CGA, Solarized Dark, Nord |
 | `charset` | `standard` | `lowercase` selects the alternate font ROM |
 | `rom_version` | `v8.79` | `v6.78` is the other supported value |
@@ -217,6 +221,7 @@ Settings live in `$XDG_CONFIG_HOME/cc2emu/settings.config`, otherwise `$HOME/.co
 | `joystick_enabled` | `false` | Optional mouse-driven joystick add-on |
 | `onscreen_keyboard_model` | `deluxe` | `basic`, `enhanced` or `deluxe` key layout |
 | `onscreen_keyboard_size` | `medium` | `small`, `medium` or `large` keys |
+| `keyboard_overrides` | empty | Custom host-key-to-Compucolor-key overrides |
 | `disk_a_path` | `disks/chomp.ccvf` | Drive A image |
 | `disk_b_path` | `disks/life.ccvf` | Drive B image |
 | `last_disk_dir` | empty | Starting directory for the disk browser |

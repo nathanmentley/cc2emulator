@@ -6,8 +6,8 @@
 
 #include "ProgramArguments.h"
 
-using Compucolor::Impl::App::Sfml::ParseProgramArguments;
-using Compucolor::Impl::App::Sfml::ProgramArguments;
+using Compucolor::Impl::App::ParseProgramArguments;
+using Compucolor::Impl::App::ProgramArguments;
 
 namespace
 {

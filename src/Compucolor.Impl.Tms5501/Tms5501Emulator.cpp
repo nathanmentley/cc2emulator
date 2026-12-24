@@ -359,8 +359,11 @@ uint8_t Tms5501Emulator::Read(uint8_t port)
         }
         case 0x2: {
             const uint8_t interrupt = GetIntAddr();
-            if (interrupt)
+            if (interrupt) {
                 ClearIntAddr(interrupt);
+                _intel8080->CancelInterrupt(interrupt);
+                CheckInterruptStatus();
+            }
             return interrupt;
         }
         case 0x3: {
@@ -640,6 +643,7 @@ void Tms5501Emulator::CheckInterruptStatus()
 void Tms5501Emulator::OnInterruptConsumed(uint8_t opcode)
 {
     ClearIntAddr(opcode);
+    CheckInterruptStatus();
 }
 
 uint8_t Tms5501Emulator::GetIntAddr() const {

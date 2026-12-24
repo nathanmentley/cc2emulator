@@ -38,7 +38,7 @@ namespace Compucolor::Impl::Keyboard
             // Releases a matrix contact, reference-counted across alias keys.
             void OnKeyUp(Compucolor::Keyboard::CompucolorIIKey key) override;
 
-            // Presses a matrix contact; modifiers in row 16 release immediately.
+            // Presses a matrix contact; standalone modifiers release immediately.
             void OnKeyDown(Compucolor::Keyboard::CompucolorIIKey key) override;
 
             static std::shared_ptr<Compucolor::Keyboard::IKeyboardEmulator> Creator(Compucolor::Common::IPluginManager* manager);
@@ -49,9 +49,9 @@ namespace Compucolor::Impl::Keyboard
 
             // A host tap can begin and end between two keyboard scans. Keep
             // such a press closed until the next scan so it is not lost.
-            // Row 16 is exempt because the ROM only samples modifiers while
-            // another key is pressed. Counts are per matrix contact because
-            // aliases share contacts.
+            // Modifier releases wait for any paired, unobserved character scan;
+            // standalone modifiers release immediately. Counts are per matrix
+            // contact because aliases share contacts.
             static constexpr uint8_t DebounceScans = 1;
 
             mutable std::mutex _mutex;

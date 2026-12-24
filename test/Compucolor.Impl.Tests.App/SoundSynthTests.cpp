@@ -6,7 +6,7 @@
 
 #include "SoundSynth.h"
 
-using Compucolor::Impl::App::Sfml::SoundSynth;
+using Compucolor::Impl::App::SoundSynth;
 
 namespace
 {

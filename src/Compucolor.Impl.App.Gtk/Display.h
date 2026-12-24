@@ -39,6 +39,7 @@ namespace Compucolor::Impl::App::Gtk
             void SetCrtEffects(bool enabled);
             void SetCrtLayers(bool scanlines, bool fuzz, bool vignette, bool glow);
             void SetCrtIntensities(int scanlines, int fuzz, int vignette, int glow);
+            void SetCrtBlackLevel(int intensity);
 
             // Selects the palette used to convert hardware colours to RGBA.
             void SetTheme(Theme theme);
@@ -75,6 +76,7 @@ namespace Compucolor::Impl::App::Gtk
             int _crtFuzzIntensity = 35;
             int _crtVignetteIntensity = 35;
             int _crtGlowIntensity = 35;
+            int _crtBlackLevel = 25;
             std::uint32_t _noiseState = 0x9E3779B9u;
             std::atomic<bool> _isRunning{true};
             std::atomic<bool> _refreshScheduled{false};

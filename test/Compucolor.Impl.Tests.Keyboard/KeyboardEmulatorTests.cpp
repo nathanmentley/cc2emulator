@@ -125,6 +125,26 @@ TEST_F(KeyboardEmulatorTest, ShortModifierTapIsNotLatched) {
     EXPECT_EQ(0xFF, keyboard.Read(16));
 }
 
+TEST_F(KeyboardEmulatorTest, ShiftChordKeepsModifierThroughTheCharacterScan) {
+    //Arrange: the host's Shift+letter chord is released before the ROM scans it.
+    keyboard.OnKeyDown(CompucolorIIKey::Shift);
+    keyboard.OnKeyDown(CompucolorIIKey::A);
+    keyboard.OnKeyUp(CompucolorIIKey::A);
+    keyboard.OnKeyUp(CompucolorIIKey::Shift);
+
+    //An unrelated modifier-row scan must not release Shift before the
+    //character's own row has been observed.
+    EXPECT_EQ(0xDF, keyboard.Read(16));
+
+    //The first character-row read observes the short press; the modifier read
+    //that follows it in the same TMS5501 access must still see Shift.
+    EXPECT_EQ(0xFD, keyboard.Read(14));
+    EXPECT_EQ(0xDF, keyboard.Read(16));
+
+    //Assert: after that combined scan, Shift is released rather than stuck.
+    EXPECT_EQ(0xFF, keyboard.Read(16));
+}
+
 TEST_F(KeyboardEmulatorTest, RepressBeforeScanCancelsThePendingRelease) {
     //Arrange
     keyboard.OnKeyDown(CompucolorIIKey::Colon);

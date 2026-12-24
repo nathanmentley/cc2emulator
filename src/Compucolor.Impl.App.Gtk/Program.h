@@ -84,6 +84,7 @@ namespace Compucolor::Impl::App::Gtk
             std::unique_ptr<Compucolor::CompucolorEmulatorProcessor> _emulator;
             std::unique_ptr<Gui> _gui;
             std::unique_ptr<KeyboardTranslator> _keyboardTranslator;
+            std::vector<HostKeyOverride> _keyboardOverrides;
             mutable JoystickMouseMapper _joystickMapper;
 
             // Emulated keys currently held by each physical key (GDK keyval).
@@ -119,6 +120,7 @@ namespace Compucolor::Impl::App::Gtk
             guint _housekeepingTimer = 0;
             guint _uiTimer = 0;
             bool _running = false;
+            bool _exiting = false;
 
             // Returns true when the event was consumed by the host.
             bool ProcessKeyPress(guint keyval, guint keycode, GdkModifierType state);

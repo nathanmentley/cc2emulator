@@ -442,11 +442,13 @@ endif
 # ------------------------------------------------------------
 # Application shared implementation
 #
-# Deliberately SFML-free. GTK, headless replay and tests share
+# GTK, headless replay and tests share
 # this library.
 # ------------------------------------------------------------
 
 appIncludeDirs = include_directories(
+    'include/Compucolor/App',
+    'src/Compucolor.Impl.App.Gtk',
     'src/Compucolor.Impl.Compucolor',
     'src/Compucolor.Impl.Crt',
     'src/Compucolor.Impl.Floppy',
@@ -572,7 +574,6 @@ if build_tests
         'Compucolor.Impl.Tests.App',
         [
             'test/Compucolor.Impl.Tests.App/main.cpp',
-            'test/Compucolor.Impl.Tests.App/SettingsTests.cpp',
             'test/Compucolor.Impl.Tests.App/HotkeysTests.cpp',
             'test/Compucolor.Impl.Tests.App/CrtEffectsTests.cpp',
             'test/Compucolor.Impl.Tests.App/AsciiKeyMapTests.cpp',
@@ -588,6 +589,7 @@ if build_tests
         ],
         dependencies: [
             dependency('gtest'),
+            dependency('gtk4'),
             publicHeaderLib,
             appSharedDep,
             testHeaderLib
@@ -598,7 +600,7 @@ if build_tests
     test('Compucolor.Impl.Tests.App', appSettingsTests)
 endif
 
-# (SFML application removed; GTK is the supported UI.)
+# (GTK is the supported UI.)
 
 # ------------------------------------------------------------
 # GTK application
@@ -655,7 +657,6 @@ install_subdir(
 
 install_data(
     'data/cc2_emu.sh',
-    'data/cc2_emu2.sh',
     'data/cc2_replay.sh',
     install_dir: bindir,
     install_mode: 'rwxr-xr-x'

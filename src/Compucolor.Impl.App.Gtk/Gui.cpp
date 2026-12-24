@@ -6,6 +6,7 @@
 
 #include <Compucolor/App/DebugDisassembler.h>
 #include <Compucolor/App/OnScreenKeyMap.h>
+#include <Compucolor/App/Replay/ReplayKeyNames.h>
 
 #include <algorithm>
 #include <array>
@@ -35,7 +36,10 @@ using Compucolor::Impl::App::OnScreenKeyboardSizeName;
 using Compucolor::Impl::App::OnScreenKeyRows;
 using Compucolor::Impl::App::ParseOnScreenKeyboardModel;
 using Compucolor::Impl::App::ParseOnScreenKeyboardSize;
+using Compucolor::Impl::App::Replay::ReplayKeyNames;
 using Compucolor::Impl::App::Gtk::Gui;
+using Compucolor::Impl::App::Gtk::HostKeyOverride;
+using Compucolor::Impl::App::Gtk::KeyboardTranslator;
 using Compucolor::Impl::App::Gtk::HotkeyAction;
 using Compucolor::Impl::App::Gtk::ScaleHotkey;
 using Compucolor::Impl::App::Gtk::Shortcut;
@@ -103,6 +107,30 @@ namespace
         }
 
         return label;
+    }
+
+    GtkWidget* MakeWrappedLabel(const char* text, bool dim = false)
+    {
+        GtkWidget* label = MakeLabel(text, dim);
+        gtk_label_set_wrap(GTK_LABEL(label), TRUE);
+        gtk_label_set_selectable(GTK_LABEL(label), TRUE);
+        return label;
+    }
+
+    std::string KeyboardKeyLabel(const CompucolorIIKey key)
+    {
+        for (const auto& row : OnScreenKeyRows(OnScreenKeyboardModel::Deluxe))
+        {
+            for (const auto& entry : row.keys)
+            {
+                if (entry.key == key)
+                {
+                    return std::string(row.title) + ": " + entry.label;
+                }
+            }
+        }
+
+        return ReplayKeyNames::ToString(key);
     }
 
     GtkWidget* MakeSectionLabel(const char* text)
@@ -265,6 +293,12 @@ void Gui::Shutdown()
         _statusTimeout = 0;
     }
 
+    if (_menuFocusRestoreIdle != 0)
+    {
+        g_source_remove(_menuFocusRestoreIdle);
+        _menuFocusRestoreIdle = 0;
+    }
+
     const std::array<GtkWindow*, 11> windows = {
         _keyboardWindow,
         _preferencesWindow,
@@ -325,6 +359,16 @@ void Gui::SetReplayHandlers(
 {
     _startReplayRecording = std::move(startRecording);
     _stopReplayRecording = std::move(stopRecording);
+}
+
+void Gui::SetKeyboardOverridesChanged(std::function<void()> handler)
+{
+    _keyboardOverridesChanged = std::move(handler);
+
+    if (_keyboardOverridesChanged)
+    {
+        _keyboardOverridesChanged();
+    }
 }
 
 void Gui::SetReplayState(
@@ -394,6 +438,7 @@ void Gui::ApplyCrtSettings()
         _settings->GetInt("crt_vignette_intensity"),
         _settings->GetInt("crt_glow_intensity")
     );
+    _display->SetCrtBlackLevel(_settings->GetInt("crt_black_level"));
 }
 
 void Gui::SetCrtEffects(const bool enabled)
@@ -431,6 +476,12 @@ void Gui::SetCrtVignetteIntensity(const int intensity)
 void Gui::SetCrtGlowIntensity(const int intensity)
 {
     _settings->SetInt("crt_glow_intensity", std::clamp(intensity, 0, 100));
+    ApplyCrtSettings();
+}
+
+void Gui::SetCrtBlackLevelIntensity(const int intensity)
+{
+    _settings->SetInt("crt_black_level", std::clamp(intensity, 0, 100));
     ApplyCrtSettings();
 }
 
@@ -618,12 +669,15 @@ void Gui::SetOnScreenKeyboardSize(const OnScreenKeyboardSize size)
     RebuildOnScreenKeyboard();
 }
 
-void Gui::ResetOnScreenKeyboardModifiers()
+void Gui::ResetOnScreenKeyboardModifiers(const bool updateLabels)
 {
     if (!_injectVirtualKey)
     {
         _latchedVirtualKeys.clear();
-        UpdateOnScreenButtonLabels();
+        if (updateLabels)
+        {
+            UpdateOnScreenButtonLabels();
+        }
         return;
     }
 
@@ -633,7 +687,10 @@ void Gui::ResetOnScreenKeyboardModifiers()
     }
 
     _latchedVirtualKeys.clear();
-    UpdateOnScreenButtonLabels();
+    if (updateLabels)
+    {
+        UpdateOnScreenButtonLabels();
+    }
 }
 
 void Gui::ToggleTraceRecording()
@@ -744,9 +801,25 @@ void Gui::ToggleMenu()
         gtk_widget_set_visible(_menuBar, _menuVisible);
     }
 
+    if (_statusLabel != nullptr)
+    {
+        gtk_widget_set_visible(_statusLabel, _menuVisible);
+    }
+
     if (!_menuVisible)
     {
-        ShowStatus(std::string("Menu hidden - press ") + Shortcut(HotkeyAction::ToggleMenu) + " to show it again");
+        if (_statusTimeout != 0)
+        {
+            g_source_remove(_statusTimeout);
+            _statusTimeout = 0;
+        }
+
+        if (_statusLabel != nullptr)
+        {
+            gtk_label_set_text(GTK_LABEL(_statusLabel), "");
+        }
+
+        FocusDisplay();
     }
 
     UpdateActions();
@@ -1250,57 +1323,81 @@ void Gui::BuildMenu()
     AddAction("about", [this] { ShowAbout(); });
 
     GMenu* menu = g_menu_new();
+    auto appendSection = [](GMenu* parent, const char* title, GMenu* section) {
+        g_menu_append_section(parent, title, G_MENU_MODEL(section));
+        g_object_unref(section);
+    };
 
     GMenu* file = g_menu_new();
-    g_menu_append(file, "Save State...", "win.save-state");
-    g_menu_append(file, "Load State...", "win.load-state");
-    g_menu_append(file, nullptr, nullptr);
-    g_menu_append(file, "Start Replay Recording...", "win.start-replay");
-    g_menu_append(file, "Stop Replay Recording", "win.stop-replay");
-    g_menu_append(file, nullptr, nullptr);
+    GMenu* state = g_menu_new();
+    g_menu_append(state, "Save State...", "win.save-state");
+    g_menu_append(state, "Load State...", "win.load-state");
+    appendSection(file, "State", state);
+
+    GMenu* replay = g_menu_new();
+    g_menu_append(replay, "Start Replay Recording...", "win.start-replay");
+    g_menu_append(replay, "Stop Replay Recording", "win.stop-replay");
+    appendSection(file, "Replay", replay);
 
     for (int drive = 0; drive < 2; drive++)
     {
         const char* label = DriveLabel(drive);
+        GMenu* disk = g_menu_new();
         const std::string mount = std::string("Mount Disk ") + label + "...";
         const std::string eject = std::string("Eject Disk ") + label;
         const std::string save = std::string("Save Disk ") + label;
         const std::string saveAs = std::string("Save Disk ") + label + " As...";
 
-        g_menu_append(file, mount.c_str(), drive == 0 ? "win.mount-a" : "win.mount-b");
-        g_menu_append(file, eject.c_str(), drive == 0 ? "win.eject-a" : "win.eject-b");
-        g_menu_append(file, save.c_str(), drive == 0 ? "win.save-a" : "win.save-b");
-        g_menu_append(file, saveAs.c_str(), drive == 0 ? "win.save-as-a" : "win.save-as-b");
+        g_menu_append(disk, mount.c_str(), drive == 0 ? "win.mount-a" : "win.mount-b");
+        g_menu_append(disk, eject.c_str(), drive == 0 ? "win.eject-a" : "win.eject-b");
+        g_menu_append(disk, save.c_str(), drive == 0 ? "win.save-a" : "win.save-b");
+        g_menu_append(disk, saveAs.c_str(), drive == 0 ? "win.save-as-a" : "win.save-as-b");
+
+        const std::string sectionTitle = std::string("Drive ") + label;
+        appendSection(file, sectionTitle.c_str(), disk);
     }
 
-    g_menu_append(file, nullptr, nullptr);
-    g_menu_append(file, "Save Screenshot", "win.screenshot");
-    g_menu_append(file, nullptr, nullptr);
-    g_menu_append(file, "Quit", "win.quit");
+    GMenu* capture = g_menu_new();
+    g_menu_append(capture, "Save Screenshot", "win.screenshot");
+    appendSection(file, "Capture", capture);
+
+    GMenu* application = g_menu_new();
+    g_menu_append(application, "Quit", "win.quit");
+    appendSection(file, "Application", application);
     g_menu_append_submenu(menu, "File", G_MENU_MODEL(file));
     g_object_unref(file);
 
     GMenu* machine = g_menu_new();
-    g_menu_append(machine, "Reset", "win.reset");
-    g_menu_append(machine, "Hard Reset", "win.hard-reset");
-    g_menu_append(machine, nullptr, nullptr);
-    g_menu_append(machine, "Pause", "win.pause");
-    g_menu_append(machine, "Real Speed", "win.real-speed");
+    GMenu* reset = g_menu_new();
+    g_menu_append(reset, "Reset", "win.reset");
+    g_menu_append(reset, "Hard Reset", "win.hard-reset");
+    appendSection(machine, "Reset", reset);
+
+    GMenu* execution = g_menu_new();
+    g_menu_append(execution, "Pause", "win.pause");
+    g_menu_append(execution, "Real Speed", "win.real-speed");
+    appendSection(machine, "Execution", execution);
     g_menu_append_submenu(menu, "Machine", G_MENU_MODEL(machine));
     g_object_unref(machine);
 
     GMenu* debug = g_menu_new();
-    g_menu_append(debug, "Record trace", "win.record-trace");
-    g_menu_append(debug, nullptr, nullptr);
-    g_menu_append(debug, "CPU", "win.cpu-debug");
-    g_menu_append(debug, "Memory", "win.memory-debug");
-    g_menu_append(debug, "Ports", "win.port-debug");
-    g_menu_append(debug, "Trace", "win.trace-debug");
-    g_menu_append(debug, "TMS5501", "win.tms-debug");
-    g_menu_append(debug, "SMC5027", "win.smc-debug");
-    g_menu_append(debug, "Replay Status", "win.replay-debug");
-    g_menu_append(debug, nullptr, nullptr);
-    g_menu_append(debug, "Clear traces", "win.clear-traces");
+    GMenu* recording = g_menu_new();
+    g_menu_append(recording, "Record trace", "win.record-trace");
+    appendSection(debug, "Recording", recording);
+
+    GMenu* windows = g_menu_new();
+    g_menu_append(windows, "CPU", "win.cpu-debug");
+    g_menu_append(windows, "Memory", "win.memory-debug");
+    g_menu_append(windows, "Ports", "win.port-debug");
+    g_menu_append(windows, "Trace", "win.trace-debug");
+    g_menu_append(windows, "TMS5501", "win.tms-debug");
+    g_menu_append(windows, "SMC5027", "win.smc-debug");
+    g_menu_append(windows, "Replay Status", "win.replay-debug");
+    appendSection(debug, "Windows", windows);
+
+    GMenu* traceActions = g_menu_new();
+    g_menu_append(traceActions, "Clear traces", "win.clear-traces");
+    appendSection(debug, "Trace buffers", traceActions);
     g_menu_append_submenu(menu, "Debug", G_MENU_MODEL(debug));
     g_object_unref(debug);
 
@@ -1318,6 +1415,7 @@ void Gui::BuildMenu()
     g_object_unref(sound);
 
     GMenu* view = g_menu_new();
+    GMenu* windowOptions = g_menu_new();
 
     for (int option = 1; option <= 4; option++)
     {
@@ -1330,17 +1428,20 @@ void Gui::BuildMenu()
             option
         );
         g_menu_item_set_attribute(item, "role", "s", "radio");
-        g_menu_append_item(view, item);
+        g_menu_append_item(windowOptions, item);
         g_object_unref(item);
     }
 
-    g_menu_append(view, "Fullscreen", "win.fullscreen");
-    g_menu_append(view, "Smooth Scaling", "win.smooth");
-    g_menu_append(view, "CRT Effects", "win.crt");
-    g_menu_append(view, nullptr, nullptr);
-    g_menu_append(view, "Disk Panel", "win.disk-panel");
-    g_menu_append(view, "On-screen Keyboard", "win.onscreen-keyboard");
-    g_menu_append(view, "Hide Menu", "win.toggle-menu");
+    g_menu_append(windowOptions, "Fullscreen", "win.fullscreen");
+    g_menu_append(windowOptions, "Smooth Scaling", "win.smooth");
+    g_menu_append(windowOptions, "CRT Effects", "win.crt");
+    appendSection(view, "Window", windowOptions);
+
+    GMenu* panels = g_menu_new();
+    g_menu_append(panels, "Disk Panel", "win.disk-panel");
+    g_menu_append(panels, "On-screen Keyboard", "win.onscreen-keyboard");
+    g_menu_append(panels, "Hide Menu", "win.toggle-menu");
+    appendSection(view, "Panels", panels);
     g_menu_append_submenu(menu, "View", G_MENU_MODEL(view));
     g_object_unref(view);
 
@@ -1368,6 +1469,7 @@ void Gui::BuildMenu()
 
     _menuBar = header;
     gtk_box_append(GTK_BOX(_contentBox), header);
+    WatchMenuPopovers(bar);
 }
 
 void Gui::BuildMainContent()
@@ -1487,6 +1589,67 @@ gboolean Gui::OnStatusTimeout(gpointer userData)
         if (self->_statusLabel != nullptr)
         {
             gtk_label_set_text(GTK_LABEL(self->_statusLabel), "");
+        }
+    }
+
+    return G_SOURCE_REMOVE;
+}
+
+void Gui::WatchMenuPopovers(GtkWidget* widget)
+{
+    if (GTK_IS_POPOVER(widget))
+    {
+        g_signal_connect(
+            widget,
+            "closed",
+            G_CALLBACK(OnMenuPopoverClosed),
+            this
+        );
+    }
+
+    for (GtkWidget* child = gtk_widget_get_first_child(widget);
+         child != nullptr;
+         child = gtk_widget_get_next_sibling(child))
+    {
+        WatchMenuPopovers(child);
+    }
+}
+
+void Gui::OnMenuPopoverClosed(GtkPopover* popover, gpointer userData)
+{
+    (void)popover;
+    auto* self = static_cast<Gui*>(userData);
+    if (self != nullptr && self->_ready && self->_menuFocusRestoreIdle == 0)
+    {
+        self->_menuFocusRestoreIdle = g_idle_add(OnMenuFocusRestore, self);
+    }
+}
+
+gboolean Gui::OnMenuFocusRestore(gpointer userData)
+{
+    auto* self = static_cast<Gui*>(userData);
+    if (self == nullptr)
+    {
+        return G_SOURCE_REMOVE;
+    }
+
+    self->_menuFocusRestoreIdle = 0;
+
+    if (!self->_ready || !self->_menuVisible || self->_window == nullptr ||
+        !gtk_window_is_active(GTK_WINDOW(self->_window)))
+    {
+        return G_SOURCE_REMOVE;
+    }
+
+    GtkWidget* focus = gtk_root_get_focus(GTK_ROOT(self->_window));
+    for (GtkWidget* ancestor = focus;
+         ancestor != nullptr;
+         ancestor = gtk_widget_get_parent(ancestor))
+    {
+        if (ancestor == self->_menuBar)
+        {
+            self->FocusDisplay();
+            break;
         }
     }
 
@@ -1961,23 +2124,45 @@ void Gui::OnKeyboardLayoutChanged(
 void Gui::BuildPreferences()
 {
     GtkWidget* content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    gtk_widget_set_margin_start(content, 12);
-    gtk_widget_set_margin_end(content, 12);
-    gtk_widget_set_margin_top(content, 12);
-    gtk_widget_set_margin_bottom(content, 12);
+    gtk_widget_set_margin_start(content, 14);
+    gtk_widget_set_margin_end(content, 14);
+    gtk_widget_set_margin_top(content, 14);
+    gtk_widget_set_margin_bottom(content, 14);
 
-    GtkWidget* grid = gtk_grid_new();
-    gtk_grid_set_row_spacing(GTK_GRID(grid), 8);
-    gtk_grid_set_column_spacing(GTK_GRID(grid), 8);
-    gtk_widget_set_hexpand(grid, TRUE);
-    gtk_box_append(GTK_BOX(content), grid);
+    GtkWidget* stack = gtk_stack_new();
+    gtk_stack_set_transition_type(
+        GTK_STACK(stack),
+        GTK_STACK_TRANSITION_TYPE_CROSSFADE
+    );
+    gtk_widget_set_vexpand(stack, TRUE);
 
+    GtkWidget* switcher = gtk_stack_switcher_new();
+    gtk_stack_switcher_set_stack(GTK_STACK_SWITCHER(switcher), GTK_STACK(stack));
+    gtk_widget_set_halign(switcher, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(content), switcher);
+    gtk_box_append(GTK_BOX(content), stack);
+
+    GtkWidget* grid = nullptr;
     int row = 0;
 
+    auto makePage = [&](const char* name, const char* title) {
+        GtkWidget* page = gtk_grid_new();
+        gtk_grid_set_row_spacing(GTK_GRID(page), 10);
+        gtk_grid_set_column_spacing(GTK_GRID(page), 10);
+        gtk_widget_set_margin_start(page, 12);
+        gtk_widget_set_margin_end(page, 12);
+        gtk_widget_set_margin_top(page, 16);
+        gtk_widget_set_margin_bottom(page, 12);
+        gtk_widget_set_hexpand(page, TRUE);
+        gtk_stack_add_titled(GTK_STACK(stack), page, name, title);
+        grid = page;
+        row = 0;
+        return page;
+    };
+
     auto section = [&](const char* title) {
-        GtkWidget* label = MakeSectionLabel(title);
-        gtk_grid_attach(GTK_GRID(grid), label, 0, row, 3, 1);
-        row++;
+        gtk_grid_attach(GTK_GRID(grid), MakeSectionLabel(title), 0, row, 3, 1);
+        ++row;
     };
 
     auto question = [&](const char* text) {
@@ -1997,14 +2182,14 @@ void Gui::BuildPreferences()
             gtk_grid_attach(GTK_GRID(grid), question(help), 2, row, 1, 1);
         }
 
-        row++;
+        ++row;
     };
 
     auto dropRow = [&](const char* label, GtkWidget* drop) {
         gtk_grid_attach(GTK_GRID(grid), MakeLabel(label), 0, row, 1, 1);
         gtk_widget_set_hexpand(drop, TRUE);
         gtk_grid_attach(GTK_GRID(grid), drop, 1, row, 2, 1);
-        row++;
+        ++row;
     };
 
     auto scaleRow = [&](const char* label, GtkWidget* scale) {
@@ -2012,11 +2197,11 @@ void Gui::BuildPreferences()
         gtk_widget_set_hexpand(scale, TRUE);
         gtk_widget_set_size_request(scale, 180, -1);
         gtk_grid_attach(GTK_GRID(grid), scale, 1, row, 2, 1);
-        row++;
+        ++row;
     };
 
-    section("Display");
-
+    makePage("display", "Display");
+    section("Window");
     check("Fullscreen", _prefFullscreen, nullptr);
 
     _prefScale = gtk_spin_button_new_with_range(1, 8, 1);
@@ -2029,7 +2214,7 @@ void Gui::BuildPreferences()
     gtk_grid_attach(GTK_GRID(grid), MakeLabel("Window scale"), 0, row, 1, 1);
     gtk_widget_set_hexpand(_prefScale, TRUE);
     gtk_grid_attach(GTK_GRID(grid), _prefScale, 1, row, 1, 1);
-    row++;
+    ++row;
 
     check(
         "Smooth scaling",
@@ -2038,14 +2223,13 @@ void Gui::BuildPreferences()
     );
 
     GtkStringList* themeList = gtk_string_list_new(nullptr);
-
     for (const char* name : ThemeNames)
     {
         gtk_string_list_append(themeList, name);
     }
 
+    // gtk_drop_down_new() takes ownership of the model reference.
     _prefTheme = gtk_drop_down_new(G_LIST_MODEL(themeList), nullptr);
-    g_object_unref(themeList);
     g_signal_connect(
         _prefTheme,
         "notify::selected",
@@ -2054,11 +2238,34 @@ void Gui::BuildPreferences()
     );
     dropRow("Theme", _prefTheme);
 
+    makePage("crt", "CRT effects");
+    section("CRT effects");
     check(
         "Enable CRT effects",
         _prefCrtEnabled,
         "Scanlines stay locked to the source rows; fuzz rerolls each frame. Screenshots stay clean."
     );
+
+    _prefCrtBlackLevelIntensity = gtk_scale_new_with_range(
+        GTK_ORIENTATION_HORIZONTAL,
+        0,
+        100,
+        1
+    );
+    gtk_scale_set_draw_value(GTK_SCALE(_prefCrtBlackLevelIntensity), TRUE);
+    gtk_widget_set_tooltip_text(
+        _prefCrtBlackLevelIntensity,
+        "Lift near-black pixels in the CRT-processed image so fuzz, scanlines "
+        "and vignette remain visible. Set to zero for pure black. Screenshots "
+        "retain the raw palette."
+    );
+    g_signal_connect(
+        _prefCrtBlackLevelIntensity,
+        "value-changed",
+        G_CALLBACK(OnPreferenceScaleChanged),
+        this
+    );
+    scaleRow("Black level", _prefCrtBlackLevelIntensity);
 
     auto crtLayer = [&](const char* label, GtkWidget*& enabledField, GtkWidget*& intensityField) {
         GtkWidget* enabled = gtk_check_button_new_with_label(label);
@@ -2083,7 +2290,7 @@ void Gui::BuildPreferences()
             this
         );
         gtk_grid_attach(GTK_GRID(grid), scale, 1, row, 2, 1);
-        row++;
+        ++row;
     };
 
     crtLayer("Scanlines", _prefCrtScanlines, _prefCrtScanlineIntensity);
@@ -2091,8 +2298,8 @@ void Gui::BuildPreferences()
     crtLayer("Vignette", _prefCrtVignette, _prefCrtVignetteIntensity);
     crtLayer("Phosphor glow", _prefCrtGlow, _prefCrtGlowIntensity);
 
-    section("Sound");
-
+    makePage("sound", "Sound");
+    section("SoundWare");
     check(
         "Enable sound",
         _prefSoundEnabled,
@@ -2114,8 +2321,8 @@ void Gui::BuildPreferences()
     );
     scaleRow("Volume", _prefSoundVolume);
 
-    section("Machine");
-
+    makePage("machine", "Machine");
+    section("System");
     _prefCharset = MakeDropDown({"Standard", "Lowercase"}, 0);
     g_signal_connect(
         _prefCharset,
@@ -2133,113 +2340,334 @@ void Gui::BuildPreferences()
         this
     );
     dropRow("System ROM", _prefRom);
-
     check(
         "Run at real speed",
         _prefSpeed,
         "Turn off to run the CPU as fast as possible."
     );
 
-    // Joystick UI hidden for now (feature incomplete).
+    makePage("keyboard", "Keyboard");
+    section("Custom key overrides");
+    gtk_grid_attach(
+        GTK_GRID(grid),
+        MakeWrappedLabel(
+            "Unmapped host key chords use the built-in layout. Add an override "
+            "to send a captured host key to a chosen Compucolor key. Alt remains "
+            "reserved for emulator shortcuts.",
+            true
+        ),
+        0,
+        row,
+        3,
+        1
+    );
+    ++row;
 
+    GtkWidget* captureControls = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    _keyboardCaptureButton = gtk_button_new_with_label("Capture host key...");
+    g_signal_connect(
+        _keyboardCaptureButton,
+        "clicked",
+        G_CALLBACK(OnKeyboardCaptureClicked),
+        this
+    );
+    GtkEventController* captureController = gtk_event_controller_key_new();
+    gtk_event_controller_set_propagation_phase(
+        captureController,
+        GTK_PHASE_CAPTURE
+    );
+    g_signal_connect(
+        captureController,
+        "key-pressed",
+        G_CALLBACK(OnKeyboardCaptureKey),
+        this
+    );
+    gtk_widget_add_controller(_keyboardCaptureButton, captureController);
+    gtk_box_append(GTK_BOX(captureControls), _keyboardCaptureButton);
+
+    _keyboardCaptureCancelButton = gtk_button_new_with_label("Cancel capture");
+    gtk_widget_set_sensitive(_keyboardCaptureCancelButton, FALSE);
+    g_signal_connect(
+        _keyboardCaptureCancelButton,
+        "clicked",
+        G_CALLBACK(OnKeyboardCaptureCancelClicked),
+        this
+    );
+    gtk_box_append(GTK_BOX(captureControls), _keyboardCaptureCancelButton);
+    gtk_grid_attach(GTK_GRID(grid), captureControls, 0, row, 3, 1);
+    ++row;
+
+    GtkStringList* targetLabels = gtk_string_list_new(nullptr);
+    _keyboardTargetKeys.clear();
+    for (const auto& keyRow : OnScreenKeyRows(OnScreenKeyboardModel::Deluxe))
+    {
+        for (const auto& key : keyRow.keys)
+        {
+            const std::string label = std::string(keyRow.title) + ": " + key.label;
+            gtk_string_list_append(targetLabels, label.c_str());
+            _keyboardTargetKeys.push_back(key.key);
+        }
+    }
+    // gtk_drop_down_new() takes ownership of the model reference.
+    _keyboardTargetDrop = gtk_drop_down_new(G_LIST_MODEL(targetLabels), nullptr);
+    gtk_drop_down_set_enable_search(GTK_DROP_DOWN(_keyboardTargetDrop), TRUE);
+    g_signal_connect(
+        _keyboardTargetDrop,
+        "notify::selected",
+        G_CALLBACK(OnKeyboardTargetChanged),
+        this
+    );
+    gtk_grid_attach(
+        GTK_GRID(grid),
+        MakeLabel("Compucolor key"),
+        0,
+        row,
+        1,
+        1
+    );
+    gtk_widget_set_hexpand(_keyboardTargetDrop, TRUE);
+    gtk_grid_attach(GTK_GRID(grid), _keyboardTargetDrop, 1, row, 2, 1);
+    ++row;
+
+    _keyboardTargetShift = gtk_check_button_new_with_label(
+        "Hold Compucolor Shift with this key"
+    );
+    OnKeyboardTargetChanged(G_OBJECT(_keyboardTargetDrop), nullptr, this);
+    gtk_grid_attach(GTK_GRID(grid), _keyboardTargetShift, 0, row, 3, 1);
+    ++row;
+
+    GtkWidget* mappingActions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    _keyboardAddOverrideButton = gtk_button_new_with_label("Add mapping");
+    gtk_widget_set_sensitive(_keyboardAddOverrideButton, FALSE);
+    g_signal_connect(
+        _keyboardAddOverrideButton,
+        "clicked",
+        G_CALLBACK(OnKeyboardOverrideAddClicked),
+        this
+    );
+    gtk_box_append(GTK_BOX(mappingActions), _keyboardAddOverrideButton);
+
+    _keyboardResetOverridesButton = gtk_button_new_with_label("Reset to defaults");
+    g_signal_connect(
+        _keyboardResetOverridesButton,
+        "clicked",
+        G_CALLBACK(OnKeyboardOverrideResetClicked),
+        this
+    );
+    gtk_box_append(GTK_BOX(mappingActions), _keyboardResetOverridesButton);
+    gtk_grid_attach(GTK_GRID(grid), mappingActions, 0, row, 3, 1);
+    ++row;
+
+    _keyboardOverrideHint = MakeWrappedLabel(
+        "Click Capture host key, press a key chord, then choose its Compucolor key.",
+        true
+    );
+    gtk_grid_attach(GTK_GRID(grid), _keyboardOverrideHint, 0, row, 3, 1);
+    ++row;
+
+    section("Overrides in use");
+    _keyboardOverrideList = gtk_list_box_new();
+    gtk_list_box_set_selection_mode(
+        GTK_LIST_BOX(_keyboardOverrideList),
+        GTK_SELECTION_NONE
+    );
+    GtkWidget* overrideScroll = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_child(
+        GTK_SCROLLED_WINDOW(overrideScroll),
+        _keyboardOverrideList
+    );
+    gtk_scrolled_window_set_min_content_height(
+        GTK_SCROLLED_WINDOW(overrideScroll),
+        72
+    );
+    gtk_scrolled_window_set_max_content_height(
+        GTK_SCROLLED_WINDOW(overrideScroll),
+        140
+    );
+    gtk_scrolled_window_set_propagate_natural_height(
+        GTK_SCROLLED_WINDOW(overrideScroll),
+        TRUE
+    );
+    gtk_widget_set_vexpand(overrideScroll, TRUE);
+    gtk_grid_attach(GTK_GRID(grid), overrideScroll, 0, row, 3, 1);
+
+    GtkWidget* actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_widget_set_halign(actions, GTK_ALIGN_END);
     GtkWidget* close = gtk_button_new_with_label("Close");
-    gtk_widget_set_halign(close, GTK_ALIGN_END);
+    gtk_widget_add_css_class(close, "suggested-action");
+    gtk_box_append(GTK_BOX(actions), close);
+    gtk_box_append(GTK_BOX(content), actions);
 
-    _preferencesWindow = CreateWindow("Preferences", 520, 660, content);
-
-    // Connect the close button after the window exists.
+    _preferencesWindow = CreateWindow("Preferences", 540, 480, content);
     g_signal_connect_swapped(
         close,
         "clicked",
         G_CALLBACK(gtk_window_close),
         _preferencesWindow
     );
-    gtk_box_append(GTK_BOX(content), close);
 
+    RefreshKeyboardOverrideList();
     SyncPreferences();
 }
 
 void Gui::BuildHelpWindow()
 {
-    GtkWidget* content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-    gtk_widget_set_margin_start(content, 12);
-    gtk_widget_set_margin_end(content, 12);
-    gtk_widget_set_margin_top(content, 12);
-    gtk_widget_set_margin_bottom(content, 12);
+    GtkWidget* body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 14);
+    gtk_widget_set_margin_start(body, 16);
+    gtk_widget_set_margin_end(body, 16);
+    gtk_widget_set_margin_top(body, 16);
+    gtk_widget_set_margin_bottom(body, 16);
 
-    std::ostringstream text;
-    text << "HOST SHORTCUTS\n";
-    text << "Alt is reserved for these host shortcuts and is not sent to the Compucolor.\n\n";
+    gtk_box_append(
+        GTK_BOX(body),
+        MakeWrappedLabel(
+            "Host shortcuts control the emulator; other keys are sent to the Compucolor.",
+            true
+        )
+    );
+    gtk_box_append(GTK_BOX(body), MakeSectionLabel("Host shortcuts"));
 
+    GtkWidget* shortcuts = gtk_grid_new();
+    gtk_grid_set_row_spacing(GTK_GRID(shortcuts), 7);
+    gtk_grid_set_column_spacing(GTK_GRID(shortcuts), 18);
+
+    int row = 0;
     for (const auto& definition : Compucolor::Impl::App::Gtk::HotkeyDefinitions)
     {
-        text << "  " << definition.shortcut << " - " << definition.description << '\n';
+        GtkWidget* shortcut = MakeLabel(definition.shortcut);
+        gtk_widget_add_css_class(shortcut, "monospace");
+        gtk_widget_set_halign(shortcut, GTK_ALIGN_END);
+        gtk_grid_attach(GTK_GRID(shortcuts), shortcut, 0, row, 1, 1);
+        gtk_grid_attach(
+            GTK_GRID(shortcuts),
+            MakeWrappedLabel(definition.description),
+            1,
+            row,
+            1,
+            1
+        );
+        ++row;
     }
+    gtk_widget_set_hexpand(shortcuts, TRUE);
+    gtk_box_append(GTK_BOX(body), shortcuts);
 
-    text << "\nPC KEYS ON THE COMPUCOLOR\n";
-    text << "  On-screen keyboard: mouse access to every CC2 key, including unmapped ones\n";
-    text << "  Right Windows key: REPEAT; left Windows key: AUTO\n";
-    text << "  Ctrl: CONTROL; Shift: SHIFT\n";
-    text << "  Symbols follow the printed character, e.g. Shift+; is ':' and Shift+7 is '&'\n";
-    text << "  Arrow keys, Home, Tab: cursor keys\n";
-    text << "  Insert / Delete: insert and delete character\n";
-    text << "  Page Up / Page Down: erase page / erase line\n";
-    text << "  Pause: BREAK; End: HOME\n";
-    text << "  Backspace: left arrow / delete\n";
-    text << "  Enter: RETURN\n";
-    text << "  F1 .. F15: function keys\n";
+    gtk_box_append(GTK_BOX(body), MakeSectionLabel("PC keys on the Compucolor"));
+    const std::array<std::pair<const char*, const char*>, 9> keyRows{{
+        {"Letters", "Unshifted PC letters produce uppercase; Shift+letter produces lowercase."},
+        {"Symbols", "Symbols follow the produced character; for example Shift+; is ':' and Shift+7 is '&'."},
+        {"Windows keys", "Left Windows is AUTO; right Windows is REPEAT."},
+        {"Ctrl / Shift", "Map to the Compucolor CONTROL and SHIFT keys."},
+        {"Arrows / Home / Tab", "Map to the corresponding cursor and editing keys."},
+        {"Insert / Delete", "Insert or delete a character."},
+        {"Page Up / Page Down", "Erase page or erase line."},
+        {"Pause / End", "Map to BREAK and HOME."},
+        {"Enter / Backspace / F-keys", "RETURN; left-arrow/delete; function keys F1 through F15."}
+    }};
 
-    GtkWidget* label = gtk_label_new(text.str().c_str());
-    gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
-    gtk_label_set_yalign(GTK_LABEL(label), 0.0f);
-    gtk_label_set_wrap(GTK_LABEL(label), TRUE);
-    gtk_label_set_selectable(GTK_LABEL(label), TRUE);
-    gtk_widget_set_hexpand(label, TRUE);
-    gtk_widget_set_vexpand(label, TRUE);
+    GtkWidget* mappings = gtk_grid_new();
+    gtk_grid_set_row_spacing(GTK_GRID(mappings), 7);
+    gtk_grid_set_column_spacing(GTK_GRID(mappings), 18);
+    row = 0;
+    for (const auto& [keys, description] : keyRows)
+    {
+        GtkWidget* keyLabel = MakeLabel(keys);
+        gtk_widget_add_css_class(keyLabel, "dim-label");
+        gtk_grid_attach(GTK_GRID(mappings), keyLabel, 0, row, 1, 1);
+        gtk_grid_attach(
+            GTK_GRID(mappings),
+            MakeWrappedLabel(description),
+            1,
+            row,
+            1,
+            1
+        );
+        ++row;
+    }
+    gtk_box_append(GTK_BOX(body), mappings);
 
     GtkWidget* scroll = gtk_scrolled_window_new();
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), label);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), body);
     gtk_widget_set_vexpand(scroll, TRUE);
-    gtk_box_append(GTK_BOX(content), scroll);
-
-    _helpWindow = CreateWindow("Keyboard", 620, 620, content);
+    _helpWindow = CreateWindow("Keyboard & shortcuts", 700, 620, scroll);
 }
 
 void Gui::BuildAboutWindow()
 {
-    GtkWidget* content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-    gtk_widget_set_margin_start(content, 14);
-    gtk_widget_set_margin_end(content, 14);
-    gtk_widget_set_margin_top(content, 14);
-    gtk_widget_set_margin_bottom(content, 14);
+    GtkWidget* body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
+    gtk_widget_set_margin_start(body, 18);
+    gtk_widget_set_margin_end(body, 18);
+    gtk_widget_set_margin_top(body, 18);
+    gtk_widget_set_margin_bottom(body, 18);
 
-    const std::string text =
-        "Compucolor II Emulator\n"
-        "An 8080-based home computer, emulated in C++.\n\n"
-        "• Intel 8080 CPU with cycle-paced timing\n"
-        "• CRT controller with scroll, blink and plot characters\n"
-        "• Two floppy drives with .ccvf disk images\n"
-        "• Optional SoundWare add-on audio\n"
-        "• Optional third-party joystick add-on controlled by the mouse\n\n"
-        "Credits and references\n"
-        "Reference point: https://github.com/jtbattle/ccemu\n"
-        "Documentation and community resources: https://www.compucolor.org\n"
-        "Intel 8080 CPU emulation core used by this project, wrapped by local code: "
-        "https://github.com/superzazu/8080\n"
-        "UI library: GTK 4 (https://www.gtk.org)\n\n"
-        "License\n"
-        "This project is MIT licensed (Copyright 2021 Nathan Mentley). See LICENSE.md for details. "
-        "Third-party components retain their own licenses.\n\n"
-        "Press Alt+M to show or hide the menu.";
+    GtkWidget* title = MakeLabel("Compucolor II Emulator");
+    gtk_widget_add_css_class(title, "title-1");
+    gtk_box_append(GTK_BOX(body), title);
+    gtk_box_append(
+        GTK_BOX(body),
+        MakeWrappedLabel("An 8080-based home computer, emulated in C++.", true)
+    );
 
-    GtkWidget* label = gtk_label_new(text.c_str());
-    gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
-    gtk_label_set_wrap(GTK_LABEL(label), TRUE);
-    gtk_label_set_selectable(GTK_LABEL(label), TRUE);
-    gtk_widget_set_vexpand(label, TRUE);
-    gtk_box_append(GTK_BOX(content), label);
+    gtk_box_append(GTK_BOX(body), MakeSectionLabel("Features"));
+    const std::array<const char*, 5> features{
+        "Intel 8080 CPU with cycle-paced timing",
+        "CRT controller with scrolling, blinking and plot characters",
+        "Two floppy drives using .ccvf disk images",
+        "Optional SoundWare add-on audio",
+        "Optional mouse-controlled joystick add-on"
+    };
+    for (const char* feature : features)
+    {
+        gtk_box_append(GTK_BOX(body), MakeWrappedLabel(feature));
+    }
 
-    _aboutWindow = CreateWindow("About", 560, 480, content);
+    gtk_box_append(GTK_BOX(body), MakeSectionLabel("Credits and references"));
+    gtk_box_append(
+        GTK_BOX(body),
+        gtk_link_button_new_with_label(
+            "https://github.com/jtbattle/ccemu",
+            "ccemu reference project"
+        )
+    );
+    gtk_box_append(
+        GTK_BOX(body),
+        gtk_link_button_new_with_label(
+            "https://www.compucolor.org",
+            "Compucolor documentation and community"
+        )
+    );
+    gtk_box_append(
+        GTK_BOX(body),
+        gtk_link_button_new_with_label(
+            "https://github.com/superzazu/8080",
+            "Intel 8080 emulation core"
+        )
+    );
+    gtk_box_append(
+        GTK_BOX(body),
+        gtk_link_button_new_with_label("https://www.gtk.org", "GTK 4")
+    );
+
+    gtk_box_append(GTK_BOX(body), MakeSectionLabel("License"));
+    gtk_box_append(
+        GTK_BOX(body),
+        MakeWrappedLabel(
+            "This project is MIT licensed. See LICENSE.md for details. "
+            "Third-party components retain their own licenses."
+        )
+    );
+    gtk_box_append(
+        GTK_BOX(body),
+        MakeWrappedLabel("Press Alt+M to show or hide the menu.", true)
+    );
+    gtk_box_append(
+        GTK_BOX(body),
+        MakeWrappedLabel("A special thanks to Jim Battle for documentation and work in preserving this platform", true)
+    );
+
+    GtkWidget* scroll = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), body);
+    gtk_widget_set_vexpand(scroll, TRUE);
+    _aboutWindow = CreateWindow("About", 560, 560, scroll);
 }
 
 void Gui::SyncPreferences()
@@ -2303,6 +2731,10 @@ void Gui::SyncPreferences()
         GTK_RANGE(_prefCrtGlowIntensity),
         std::clamp(_settings->GetInt("crt_glow_intensity"), 0, 100)
     );
+    gtk_range_set_value(
+        GTK_RANGE(_prefCrtBlackLevelIntensity),
+        std::clamp(_settings->GetInt("crt_black_level"), 0, 100)
+    );
 
     gtk_check_button_set_active(
         GTK_CHECK_BUTTON(_prefSoundEnabled),
@@ -2327,6 +2759,302 @@ void Gui::SyncPreferences()
     );
 
     _updatingControls = false;
+}
+
+void Gui::RefreshKeyboardOverrideList()
+{
+    if (_keyboardOverrideList == nullptr)
+    {
+        return;
+    }
+
+    GtkWidget* child = gtk_widget_get_first_child(_keyboardOverrideList);
+    while (child != nullptr)
+    {
+        GtkWidget* next = gtk_widget_get_next_sibling(child);
+        gtk_list_box_remove(GTK_LIST_BOX(_keyboardOverrideList), child);
+        child = next;
+    }
+
+    const auto overrides = KeyboardTranslator::ParseOverrides(
+        _settings->GetString("keyboard_overrides")
+    );
+
+    for (std::size_t index = 0; index < overrides.size(); ++index)
+    {
+        const HostKeyOverride& binding = overrides[index];
+        std::string description = KeyboardTranslator::FormatHostKey(binding);
+        description += "  →  ";
+        description += KeyboardKeyLabel(binding.target);
+        if (binding.targetShift && binding.target != CompucolorIIKey::Shift)
+        {
+            description += " (with Shift)";
+        }
+
+        GtkWidget* row = gtk_list_box_row_new();
+        GtkWidget* controls = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+        GtkWidget* label = MakeLabel(description.c_str());
+        gtk_widget_set_hexpand(label, TRUE);
+        gtk_box_append(GTK_BOX(controls), label);
+
+        GtkWidget* remove = gtk_button_new_with_label("Remove");
+        g_object_set_data(
+            G_OBJECT(remove),
+            "cc2-keyboard-override-index",
+            GUINT_TO_POINTER(static_cast<guint>(index + 1))
+        );
+        g_signal_connect(
+            remove,
+            "clicked",
+            G_CALLBACK(OnKeyboardOverrideRemoveClicked),
+            this
+        );
+        gtk_box_append(GTK_BOX(controls), remove);
+        gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), controls);
+        gtk_list_box_append(GTK_LIST_BOX(_keyboardOverrideList), row);
+    }
+
+    if (_keyboardResetOverridesButton != nullptr)
+    {
+        gtk_widget_set_sensitive(_keyboardResetOverridesButton, !overrides.empty());
+    }
+
+    if (_keyboardOverrideHint != nullptr &&
+        !_keyboardCaptureActive &&
+        !_capturedHostKey.has_value())
+    {
+        gtk_label_set_text(
+            GTK_LABEL(_keyboardOverrideHint),
+            overrides.empty()
+                ? "No custom overrides. The built-in keyboard mapping is active."
+                : "Custom overrides are active immediately; other keys keep their defaults."
+        );
+    }
+}
+
+void Gui::SaveKeyboardOverrides(
+    const std::vector<HostKeyOverride>& overrides
+)
+{
+    _settings->SetString(
+        "keyboard_overrides",
+        KeyboardTranslator::SerializeOverrides(overrides)
+    );
+
+    if (_keyboardOverridesChanged)
+    {
+        _keyboardOverridesChanged();
+    }
+
+    RefreshKeyboardOverrideList();
+}
+
+void Gui::OnKeyboardCaptureClicked(GtkButton* button, gpointer userData)
+{
+    (void)button;
+    auto* self = static_cast<Gui*>(userData);
+    if (self == nullptr)
+    {
+        return;
+    }
+
+    self->_capturedHostKey.reset();
+    self->_keyboardCaptureActive = true;
+    gtk_button_set_label(
+        GTK_BUTTON(self->_keyboardCaptureButton),
+        "Press the host key or chord..."
+    );
+    gtk_widget_set_sensitive(self->_keyboardCaptureCancelButton, TRUE);
+    gtk_widget_set_sensitive(self->_keyboardAddOverrideButton, FALSE);
+    gtk_label_set_text(
+        GTK_LABEL(self->_keyboardOverrideHint),
+        "Hold Shift, Ctrl or Super if needed, then press the key. Alt is reserved."
+    );
+    gtk_widget_grab_focus(self->_keyboardCaptureButton);
+}
+
+void Gui::OnKeyboardCaptureCancelClicked(GtkButton* button, gpointer userData)
+{
+    (void)button;
+    auto* self = static_cast<Gui*>(userData);
+    if (self == nullptr)
+    {
+        return;
+    }
+
+    self->_keyboardCaptureActive = false;
+    self->_capturedHostKey.reset();
+    gtk_button_set_label(GTK_BUTTON(self->_keyboardCaptureButton), "Capture host key...");
+    gtk_widget_set_sensitive(self->_keyboardCaptureCancelButton, FALSE);
+    gtk_widget_set_sensitive(self->_keyboardAddOverrideButton, FALSE);
+    self->RefreshKeyboardOverrideList();
+}
+
+gboolean Gui::OnKeyboardCaptureKey(
+    GtkEventControllerKey* controller,
+    const guint keyval,
+    const guint keycode,
+    const GdkModifierType state,
+    gpointer userData
+)
+{
+    (void)controller;
+    (void)keycode;
+    auto* self = static_cast<Gui*>(userData);
+    if (self == nullptr || !self->_keyboardCaptureActive)
+    {
+        return FALSE;
+    }
+
+    if (keyval == GDK_KEY_Shift_L || keyval == GDK_KEY_Shift_R ||
+        keyval == GDK_KEY_Control_L || keyval == GDK_KEY_Control_R)
+    {
+        return TRUE;
+    }
+
+    if (keyval == GDK_KEY_Alt_L || keyval == GDK_KEY_Alt_R ||
+        (state & GDK_ALT_MASK) != 0)
+    {
+        self->_keyboardCaptureActive = false;
+        gtk_button_set_label(GTK_BUTTON(self->_keyboardCaptureButton), "Capture host key...");
+        gtk_widget_set_sensitive(self->_keyboardCaptureCancelButton, FALSE);
+        gtk_widget_set_sensitive(self->_keyboardAddOverrideButton, FALSE);
+        self->RefreshKeyboardOverrideList();
+        gtk_label_set_text(
+            GTK_LABEL(self->_keyboardOverrideHint),
+            "Alt is reserved for emulator shortcuts and cannot be remapped."
+        );
+        return TRUE;
+    }
+
+    HostKeyOverride binding;
+    binding.keyval = keyval;
+    binding.modifiers = KeyboardTranslator::RelevantModifiers(state);
+    binding.target = CompucolorIIKey::A;
+    binding.targetShift = false;
+    self->_capturedHostKey = binding;
+    self->_keyboardCaptureActive = false;
+
+    const std::string label =
+        "Captured: " + KeyboardTranslator::FormatHostKey(binding);
+    gtk_button_set_label(GTK_BUTTON(self->_keyboardCaptureButton), label.c_str());
+    gtk_widget_set_sensitive(self->_keyboardCaptureCancelButton, FALSE);
+    gtk_widget_set_sensitive(self->_keyboardAddOverrideButton, TRUE);
+    gtk_label_set_text(
+        GTK_LABEL(self->_keyboardOverrideHint),
+        "Choose a Compucolor key and add the mapping. This replaces any override for that host chord."
+    );
+    return TRUE;
+}
+
+void Gui::OnKeyboardOverrideAddClicked(GtkButton* button, gpointer userData)
+{
+    (void)button;
+    auto* self = static_cast<Gui*>(userData);
+    if (self == nullptr || !self->_capturedHostKey.has_value())
+    {
+        return;
+    }
+
+    const int selected = SelectedIndex(self->_keyboardTargetDrop);
+    if (selected < 0 || static_cast<std::size_t>(selected) >= self->_keyboardTargetKeys.size())
+    {
+        return;
+    }
+
+    HostKeyOverride binding = self->_capturedHostKey.value();
+    binding.target = self->_keyboardTargetKeys[static_cast<std::size_t>(selected)];
+    binding.targetShift =
+        binding.target != CompucolorIIKey::Shift &&
+        gtk_check_button_get_active(GTK_CHECK_BUTTON(self->_keyboardTargetShift));
+
+    auto overrides = KeyboardTranslator::ParseOverrides(
+        self->_settings->GetString("keyboard_overrides")
+    );
+    std::erase_if(overrides, [&binding](const HostKeyOverride& candidate) {
+        return candidate.keyval == binding.keyval &&
+            candidate.modifiers == binding.modifiers;
+    });
+    overrides.push_back(binding);
+
+    self->_capturedHostKey.reset();
+    gtk_button_set_label(GTK_BUTTON(self->_keyboardCaptureButton), "Capture host key...");
+    gtk_widget_set_sensitive(self->_keyboardAddOverrideButton, FALSE);
+    self->SaveKeyboardOverrides(overrides);
+    gtk_label_set_text(GTK_LABEL(self->_keyboardOverrideHint), "Mapping added.");
+}
+
+void Gui::OnKeyboardOverrideResetClicked(GtkButton* button, gpointer userData)
+{
+    (void)button;
+    auto* self = static_cast<Gui*>(userData);
+    if (self == nullptr)
+    {
+        return;
+    }
+
+    self->_capturedHostKey.reset();
+    self->_keyboardCaptureActive = false;
+    gtk_button_set_label(GTK_BUTTON(self->_keyboardCaptureButton), "Capture host key...");
+    gtk_widget_set_sensitive(self->_keyboardCaptureCancelButton, FALSE);
+    gtk_widget_set_sensitive(self->_keyboardAddOverrideButton, FALSE);
+    self->SaveKeyboardOverrides({});
+}
+
+void Gui::OnKeyboardOverrideRemoveClicked(GtkButton* button, gpointer userData)
+{
+    auto* self = static_cast<Gui*>(userData);
+    if (self == nullptr)
+    {
+        return;
+    }
+
+    const guint storedIndex = GPOINTER_TO_UINT(
+        g_object_get_data(G_OBJECT(button), "cc2-keyboard-override-index")
+    );
+    if (storedIndex == 0)
+    {
+        return;
+    }
+
+    auto overrides = KeyboardTranslator::ParseOverrides(
+        self->_settings->GetString("keyboard_overrides")
+    );
+    const std::size_t index = storedIndex - 1;
+    if (index >= overrides.size())
+    {
+        return;
+    }
+
+    overrides.erase(overrides.begin() + static_cast<std::ptrdiff_t>(index));
+    self->SaveKeyboardOverrides(overrides);
+}
+
+void Gui::OnKeyboardTargetChanged(
+    GObject* object,
+    GParamSpec* spec,
+    gpointer userData
+)
+{
+    (void)object;
+    (void)spec;
+    auto* self = static_cast<Gui*>(userData);
+    if (self == nullptr || self->_keyboardTargetShift == nullptr)
+    {
+        return;
+    }
+
+    const int selected = SelectedIndex(self->_keyboardTargetDrop);
+    const bool targetIsShift = selected >= 0 &&
+        static_cast<std::size_t>(selected) < self->_keyboardTargetKeys.size() &&
+        self->_keyboardTargetKeys[static_cast<std::size_t>(selected)] ==
+            CompucolorIIKey::Shift;
+    gtk_widget_set_sensitive(self->_keyboardTargetShift, !targetIsShift);
+
+    if (targetIsShift)
+    {
+        gtk_check_button_set_active(GTK_CHECK_BUTTON(self->_keyboardTargetShift), FALSE);
+    }
 }
 
 void Gui::OnPreferenceToggled(GtkCheckButton* button, gpointer userData)
@@ -2404,6 +3132,10 @@ void Gui::OnPreferenceScaleChanged(GtkRange* range, gpointer userData)
     else if (range == GTK_RANGE(self->_prefCrtGlowIntensity))
     {
         self->SetCrtGlowIntensity(value);
+    }
+    else if (range == GTK_RANGE(self->_prefCrtBlackLevelIntensity))
+    {
+        self->SetCrtBlackLevelIntensity(value);
     }
     else if (range == GTK_RANGE(self->_prefSoundVolume))
     {
@@ -4111,4 +4843,3 @@ const char* Gui::DiskSettingKey(const int drive)
 {
     return drive == 0 ? "disk_a_path" : "disk_b_path";
 }
-

@@ -4,7 +4,7 @@ runtime: org.gnome.Platform
 runtime-version: '51'
 sdk: org.gnome.Sdk
 
-command: /app/bin/cc2_emu2.sh
+command: /app/bin/cc2_emu.sh
 
 finish-args:
   # Display

@@ -8,15 +8,15 @@
 
 using Compucolor::Keyboard::CompucolorIIKey;
 
-using Compucolor::Impl::App::Sfml::AsciiKeyMap;
-using Compucolor::Impl::App::Sfml::IsLatchedOnScreenModifier;
-using Compucolor::Impl::App::Sfml::OnScreenKeyboardModel;
-using Compucolor::Impl::App::Sfml::OnScreenKeyboardModelName;
-using Compucolor::Impl::App::Sfml::OnScreenKeyboardSize;
-using Compucolor::Impl::App::Sfml::OnScreenKeyboardSizeName;
-using Compucolor::Impl::App::Sfml::OnScreenKeyRows;
-using Compucolor::Impl::App::Sfml::ParseOnScreenKeyboardModel;
-using Compucolor::Impl::App::Sfml::ParseOnScreenKeyboardSize;
+using Compucolor::Impl::App::AsciiKeyMap;
+using Compucolor::Impl::App::IsLatchedOnScreenModifier;
+using Compucolor::Impl::App::OnScreenKeyboardModel;
+using Compucolor::Impl::App::OnScreenKeyboardModelName;
+using Compucolor::Impl::App::OnScreenKeyboardSize;
+using Compucolor::Impl::App::OnScreenKeyboardSizeName;
+using Compucolor::Impl::App::OnScreenKeyRows;
+using Compucolor::Impl::App::ParseOnScreenKeyboardModel;
+using Compucolor::Impl::App::ParseOnScreenKeyboardSize;
 
 namespace
 {

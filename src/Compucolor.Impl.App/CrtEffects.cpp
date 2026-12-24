@@ -45,6 +45,8 @@ namespace Compucolor::Impl::App
         const int scanlineStrength = std::clamp(settings.scanlineIntensity, 0, 100);
         const int fuzzStrength = std::clamp(settings.fuzzIntensity, 0, 100);
         const int glowSetting = std::clamp(settings.glowIntensity, 0, 100);
+        const int blackLevelLift =
+            (32 * std::clamp(settings.blackLevelIntensity, 0, 100)) / 100;
 
         const int scanlineReduction = settings.scanlines ? (56 * scanlineStrength) / 100 : 0;
         const int fuzzAmplitude = settings.fuzz ? (14 * fuzzStrength) / 100 : 0;
@@ -72,7 +74,10 @@ namespace Compucolor::Impl::App
 
                 for (int channel = 0; channel < 3; ++channel)
                 {
-                    int value = static_cast<int>(source[index + channel]) + rowAdjust + noise;
+                    const int sourceValue = static_cast<int>(source[index + channel]);
+                    int value = sourceValue +
+                        ((255 - sourceValue) * blackLevelLift) / 255;
+                    value += rowAdjust + noise;
                     value = value * vignette / 255;
                     target[index + channel] = static_cast<std::uint8_t>(std::clamp(value, 0, 255));
                 }

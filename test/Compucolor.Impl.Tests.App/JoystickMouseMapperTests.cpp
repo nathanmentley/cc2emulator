@@ -2,9 +2,9 @@
 
 #include "JoystickMouseMapper.h"
 
-using Compucolor::Impl::App::Sfml::JoystickMouseMapper;
-using Compucolor::Impl::App::Sfml::LetterboxViewport;
-using Compucolor::Impl::App::Sfml::NormalizedLetterboxViewport;
+using Compucolor::Impl::App::JoystickMouseMapper;
+using Compucolor::Impl::App::LetterboxViewport;
+using Compucolor::Impl::App::NormalizedLetterboxViewport;
 
 TEST(JoystickMouseMapper, ExactScreenUsesTheCcemuDacRounding) {
     //Arrange
@@ -101,7 +101,7 @@ TEST(JoystickMouseMapper, TracksTheFireButtonAndCanReleaseIt) {
     EXPECT_FALSE(mapper.Sample(LetterboxViewport(384, 256)).fire);
 }
 
-TEST(JoystickMouseMapper, NormalizedViewportIsInSfmlViewCoordinates) {
+TEST(JoystickMouseMapper, NormalizedViewportIsInViewCoordinates) {
     //Act / Assert
     const auto exact = NormalizedLetterboxViewport(384, 256);
     EXPECT_FLOAT_EQ(0.f, exact.left);

@@ -3,7 +3,7 @@
 #include "AsciiKeyMap.h"
 
 using Compucolor::Keyboard::CompucolorIIKey;
-using Compucolor::Impl::App::Sfml::AsciiKeyMap;
+using Compucolor::Impl::App::AsciiKeyMap;
 
 TEST(AsciiKeyMap, UppercaseLetterIsShiftedLetterKey) {
     //Act

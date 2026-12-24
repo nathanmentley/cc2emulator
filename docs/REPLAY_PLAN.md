@@ -36,7 +36,7 @@ The project already has most of the hard infrastructure:
 - `FakeScheduler` and injected clock in `Compucolor.Impl.Tests.Compucolor`
   - Demonstrate that emulator pacing can be made deterministic in tests.
 - `CompucolorIIKey`
-  - The right vocabulary for replay input. Replay must not store host/SFML key codes.
+  - The right vocabulary for replay input. Replay must not store host/GTK key codes.
 
 The missing pieces are a replay bundle format, a deterministic runner, input recording, and
 test fixtures.
@@ -85,7 +85,7 @@ filters and recording modes can change without invalidating bundles.
 
 A replay run must:
 
-- construct real emulator components without SFML or a GUI
+- construct real emulator components without GTK or a GUI
 - use a manual scheduler whose tick is driven explicitly by the runner; the CRT's 10 ms refresh
   task is registered on the same scheduler so its phase cannot depend on thread timing
 - call `Start()` first, because `Start()` loads the ROM, then call `LoadState(bundle.state)`
@@ -104,7 +104,7 @@ same bundle should always produce the same instruction sequence.
 The CLI is the contract for all three capabilities. The GUI should mirror these flags where it
 makes sense.
 
-### GUI app (`cc2_emu.sh` / `Compucolor.Impl.App.Sfml`)
+### GUI app (`cc2_emu.sh` / `Compucolor.Impl.App.Gtk`)
 
 | Flag | Purpose |
 | --- | --- |
@@ -209,7 +209,7 @@ manageable when explicitly requested.
 | `test/Compucolor.Impl.Tests.Replay/fixtures/` | Small `.cc2replay.json` fixtures |
 
 All new sources should be compiled into the replay runner and the replay test target. Only the
-files that need SFML should remain in the GUI executable.
+files that need GTK should remain in the GUI executable.
 
 ---
 
@@ -253,7 +253,7 @@ This phase does not record bundles yet. It proves that a bundle can be replayed 
      - `--bundle <path>`
      - `--trace-jsonl <path>`
      - `--expected-state-hash <sha256>` (optional)
-   - No SFML window, audio device, or GUI dependency.
+   - No GTK window, audio device, or GUI dependency.
 
 6. **Add golden tests**
    - Parse/validate tests for `ReplayBundle`.
@@ -336,7 +336,7 @@ Once replay works, add the ability to produce bundles from a live session.
 
 Phase 2 is implemented. Notes on the delivered shape:
 
-- `InputRecorder` lives in the SFML-free shared app library. It captures the startup/current state as a JSON value, records `CompucolorIIKey` down/up transitions with emulated timestamps, clamps timestamps to be non-decreasing, and builds a version 1 bundle with `createdBy = "cc2emu"`. A zero-length GUI recording gets `stop = state.time + 1` so the bundle stays valid.
+- `InputRecorder` lives in the GTK-free shared app library. It captures the startup/current state as a JSON value, records `CompucolorIIKey` down/up transitions with emulated timestamps, clamps timestamps to be non-decreasing, and builds a version 1 bundle with `createdBy = "cc2emu"`. A zero-length GUI recording gets `stop = state.time + 1` so the bundle stays valid.
 - `Program` records at the existing emulated-key transition points, including `ReleaseAllKeys()` on focus loss and shutdown. Live input forwarding is unchanged.
 - `CompucolorEmulatorProcessor` now exposes `GetState()`, `SaveState(path)`, `LoadState(path)` and `LoadState(value)`. The fixed `compucolor-state.json` methods have been removed.
 - `ProgramArguments` parses `--trace-jsonl`, `--load-state`, `--replay-bundle` and `--record-replay` in both `--flag value` and `--flag=value` forms, rejects duplicates/unknown flags, and enforces the mutual exclusions.
@@ -372,7 +372,7 @@ With deterministic replay fixtures available, trace filtering becomes much easie
 
 Phase 3 is implemented. Notes on the delivered shape:
 
-- `TraceFilterConfig` is SFML-free and compiled into `libCompucolor.Impl.App.a`. It parses bare kinds, inclusive hex ranges/single values, port direction and case-insensitive instruction text, rejects unknown or inapplicable keys at startup, and ORs repeated filters.
+- `TraceFilterConfig` is GTK-free and compiled into `libCompucolor.Impl.App.a`. It parses bare kinds, inclusive hex ranges/single values, port direction and case-insensitive instruction text, rejects unknown or inapplicable keys at startup, and ORs repeated filters.
 - `JsonlDebugSink` applies filters before `WriteLine()`, so `seq` remains dense over written records. No `text` field is added to JSONL records; `DebugDisassembler.cpp` is part of the shared app library so `text=` can decode instruction bytes for matching.
 - Debug callbacks only copy small snapshots onto a queue. Filtering, formatting and file I/O run on a background writer thread, and `Flush()` drains that queue, so tracing does not skew the GUI replay's wall-clock pacing.
 - `DebugMonitor`'s UI-only instruction/port buffers are captured only while the Trace or Ports debug window is visible. Enabling JSONL tracing no longer pays for buffer maintenance that nothing displays.
@@ -427,8 +427,8 @@ These are useful but not required for the first useful version.
 ### CI
 
 Add the replay tests to the existing Meson test suite. CI already builds the devcontainer image
-with SFML 3, so the replay tests can reuse that environment even though replay itself should not
-need SFML.
+with GTK 3, so the replay tests can reuse that environment even though replay itself should not
+need GTK.
 
 ---
 
@@ -438,7 +438,7 @@ need SFML.
 - **Input granularity**: start with tick boundaries; add instruction boundaries only if needed.
 - **State size**: bundles containing disk images will be large but self-contained.
 - **Versioning**: reject incompatible state/version combinations instead of guessing.
-- **Host-only bugs**: GUI, SFML, physical key mapping, and audio-device issues may need a live capture rather than a replay bundle.
+- **Host-only bugs**: GUI, GTK, physical key mapping, and audio-device issues may need a live capture rather than a replay bundle.
 - **ROM reload ordering**: `Start()` loads ROM, so `LoadState()` must happen afterward.
 
 ---

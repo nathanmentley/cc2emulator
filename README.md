@@ -1,6 +1,6 @@
 # cc2 — Compucolor II emulator
 
-A Compucolor II emulator written in C++20. It boots the system ROM, drives the 384×256 CRT (hardware scroll, blink, plot graphics and an optional lowercase character set), accepts keyboard input, reads and writes `.ccvf` floppy images, and can emulate the optional SoundWare 1-bit audio add-on. It runs on Linux and macOS with SFML 3.
+A Compucolor II emulator written in C++20. It boots the system ROM, drives the 384×256 CRT (hardware scroll, blink, plot graphics and an optional lowercase character set), accepts keyboard input, reads and writes `.ccvf` floppy images, and can emulate the optional SoundWare 1-bit audio add-on. It runs on Linux with GTK.
 
 More detail is available in the [user guide](docs/USER_GUIDE.md) and the [architecture overview](docs/ARCHITECTURE.md).
 
@@ -10,11 +10,11 @@ More detail is available in the [user guide](docs/USER_GUIDE.md) and the [archit
 - Two floppy drives (A and B) using `.ccvf` images. Disks can be mounted, ejected, saved and saved-as while running; unsaved changes are detected. The last mounted disks are restored at startup (`disks/chomp.ccvf` and `disks/life.ccvf` by default).
 - Save/load complete emulator state to a JSON file chosen in the File → Save State… / Load State… browser, or to an explicit path via CLI flags.
 - Record and replay live GUI sessions as versioned `.cc2replay.json` bundles with emulated-time `CompucolorIIKey` events. `Compucolor.Impl.App.Headless` remains the deterministic oracle for state hashes and JSONL traces.
-- SFML window with resizable, aspect-correct display, optional smooth scaling and fullscreen. Window scale is 1x–8x (hotkeys and the View menu offer 1x–4x); the default for a fresh configuration is 4x.
-- Full keyboard matrix: cursor keys, Home, Tab, Insert/Delete, function keys, Ctrl and PC symbols produce the matching Compucolor key or character chord (US layout). A mouse-driven on-screen keyboard exposes every emulated key for anything the host mapping cannot reach; its panel selects basic/enhanced/deluxe layouts and small/medium/large sizing. `Alt` is reserved for host shortcuts and is never sent to the emulated keyboard; right Windows/Super is REPEAT and left Windows/Super is a one-shot AUTO.
-- Optional third-party joystick add-on: mouse X/Y map to the 0–255 DAC values and the left button is FIRE. It is disabled by default, toggles with `Alt`+`J` or Machine → Joystick (mouse), and is gated off during replay or when ImGui owns the mouse.
+- GTK window with resizable, aspect-correct display, optional smooth scaling and fullscreen. Window scale is 1x–8x (hotkeys and the View menu offer 1x–4x); the default for a fresh configuration is 4x.
+- Full keyboard matrix: cursor keys, Home, Tab, Insert/Delete, function keys, Ctrl and PC symbols produce the matching Compucolor key or character chord (US layout). Preferences lets users add host-key overrides and reset to the built-in defaults. A mouse-driven on-screen keyboard exposes every emulated key for anything the host mapping cannot reach; its panel selects basic/enhanced/deluxe layouts and small/medium/large sizing. `Alt` is reserved for host shortcuts and is never sent to the emulated keyboard; right Windows/Super is REPEAT and left Windows/Super is a one-shot AUTO.
+- Optional third-party joystick add-on: mouse X/Y map to the 0–255 DAC values and the left button is FIRE. It is disabled by default, toggles with `Alt`+`J` or Machine → Joystick (mouse), and is gated off during replay or when GUI owns the mouse.
 - SoundWare audio from the TMS5501 TXD line, enabled by default at volume 100. Toggle with `Alt`+`A`, the Sound menu or Preferences. Only SoundWare-aware software produces audio.
-- ImGui menu bar that scales with the window, ten display themes, optional CRT scanlines, fuzz, vignette and phosphor glow with per-layer intensity sliders, a floating disk panel, status messages, a built-in `.ccvf` file browser, keyboard help and About dialogs. The menu overlays the top of the window, is excluded from screenshots and can be hidden with `Alt`+`M`.
+- GTK menu bar that scales with the window, ten display themes, optional CRT scanlines, fuzz, vignette and phosphor glow with per-layer intensity sliders, a floating disk panel, status messages, a built-in `.ccvf` file browser, keyboard help and About dialogs. The menu overlays the top of the window, is excluded from screenshots, and `Alt`+`M` hides or restores both the menu and bottom status strip.
 - Debug windows for CPU state, memory, I/O ports, a rolling instruction trace and TMS5501/SMC5027 status panels. Trace recording is off by default; filters and stop-on-match triggers can tame noisy streams, and traces can be recorded to newline-delimited JSON. Memory edits are enabled only while the machine is paused.
 - PNG screenshots of the raw 384×256 emulated frame (no menu overlay or letterboxing), saved to `<config-dir>/screenshots/`.
 - Modular design: logger, CPU, memory, scheduler, keyboard, joystick, both floppy drives, SMC5027, CRT, TMS5501 and the whole machine are loaded as eleven plugin instances from shared libraries listed in `app.config`.
@@ -24,7 +24,7 @@ More detail is available in the [user guide](docs/USER_GUIDE.md) and the [archit
 Dependencies:
 
 - Meson and a C++20 compiler
-- SFML 3 (graphics and audio)
+- GTK (graphics and audio)
 - Boost (`filesystem`, `json`, `dll`)
 - GoogleTest and GoogleMock (tests)
 - Python 3 (build-time include check)
@@ -39,6 +39,25 @@ meson test
 meson install --skip-subprojects
 cd ../dist
 ./cc2_emu.sh
+```
+
+## Building the Flatpak
+
+With `flatpak` and `flatpak-builder` installed, run this from the repository root:
+
+```sh
+flatpak-builder \
+  --force-clean \
+  --user \
+  --install \
+  build-flatpak \
+  com.poketrirx.ColorCueEmu.yml
+```
+
+This builds the app in `build-flatpak/` and installs it for the current user. Launch it with:
+
+```sh
+flatpak run com.poketrirx.ColorCueEmu
 ```
 
 `cc2_emu.sh` changes to the `dist/` directory before starting the emulator. This is required: `app.config`, `plugins/`, `disks/` and relative state paths are resolved against the current working directory. The launcher forwards arguments to the binary. Both `--flag <path>` and `--flag=<path>` forms are accepted:
@@ -80,7 +99,7 @@ The bundle's state is loaded after startup, and its input events are applied on 
 
 ## Controls
 
-`Alt` is host-only: every Alt keydown, keyup and Alt chord is consumed by the UI and never reaches the emulated Compucolor keyboard. Shortcuts are suppressed while ImGui owns keyboard focus (for example, while typing in Preferences), but the Alt event is still swallowed.
+`Alt` is host-only: every Alt keydown, keyup and Alt chord is consumed by the UI and never reaches the emulated Compucolor keyboard. Shortcuts are suppressed while GUI owns keyboard focus (for example, while typing in Preferences), but the Alt event is still swallowed.
 
 | Keys | Action |
 | --- | --- |
@@ -109,7 +128,7 @@ The bundle's state is loaded after startup, and its input events are applied on 
 
 Help → Keyboard lists the emulated key mappings. In short: letters and punctuation are typed as character chords using a US layout, the number row and numpad map to digits, `F1`–`F15`, arrows, `Home`, `Tab`, `Insert`, `Delete`, `PgUp`/`PgDn`, `Esc` and `Ctrl` map to their Compucolor equivalents, `End` maps to `Home`, and `Pause` maps to `BREAK`. Physical Shift is folded into the character chord rather than sent separately. Held keys are released when the window loses focus or is recreated.
 
-CRT effects are enabled by default and can be toggled with `Alt`+`Shift`+`F` or in Preferences. Scanlines stay locked to the source rows, fuzz rerolls every rendered frame, and vignette/phosphor glow are also available; each layer has its own intensity slider. They affect only the emulated screen, never ImGui or saved screenshots.
+CRT effects are enabled by default and can be toggled with `Alt`+`Shift`+`F` or in Preferences. Scanlines stay locked to the source rows, fuzz rerolls every rendered frame, and vignette/phosphor glow are also available; each layer has its own intensity slider. They affect only the emulated screen, never GUI or saved screenshots.
 
 ### Menus
 
@@ -141,7 +160,7 @@ Debug → Record trace turns on bounded CPU-instruction and I/O-port capture (th
 | ROM images | Source copies in `data/roms/`; both system ROMs and fonts are compiled into `Roms.cpp` / `FontRom.cpp`, so the installed `roms/` directory is informational. The Compucolor ROM code is copyrighted; see the notice at the top of `src/Compucolor.Impl.Compucolor/Roms.cpp`. |
 | Installed apps | `dist/bin/Compucolor.Impl.App.Gtk`, `dist/bin/Compucolor.Impl.App.Headless`, `dist/plugins/`, `dist/disks/`, `dist/cc2_replay.sh` |
 
-Settings keys and defaults: `window_scale=4`, `fullscreen=false`, `smooth_scaling=false`, `theme=3`, `crt_effects=true`, `crt_scanlines=true`, `crt_fuzz=true`, `crt_vignette=true`, `crt_glow=true`, `crt_scanline_intensity=6`, `crt_fuzz_intensity=25`, `crt_vignette_intensity=12`, `crt_glow_intensity=63`, `charset=standard`, `rom_version=v8.79`, `speed_regulated=true`, `joystick_enabled=false`, `onscreen_keyboard_model=deluxe`, `onscreen_keyboard_size=medium`, `disk_a_path=disks/chomp.ccvf`, `disk_b_path=disks/life.ccvf`, `last_disk_dir` empty, `state_path` empty, `sound_enabled=true`, `sound_volume=50`. `theme` is an index from 0–9: Standard, Synthwave, Gruvbox, WarmRetro, Amber Terminal, Green Phosphor, Commodore 64, CGA, Solarized Dark and Nord; it is applied at startup. `charset=lowercase` selects the alternate font; `rom_version=v6.78` selects the older ROM and its 3-phase floppy stepper. `onscreen_keyboard_model` accepts `basic`, `enhanced` or `deluxe`; the on-screen keyboard panel's Model and Size combos update these values. Settings are written on clean exit, not after every change. The older `crt_intensity` key is ignored in favour of the four per-layer intensity keys.
+Settings keys and defaults: `window_scale=4`, `fullscreen=false`, `smooth_scaling=false`, `theme=3`, `crt_effects=true`, `crt_scanlines=true`, `crt_fuzz=true`, `crt_vignette=true`, `crt_glow=true`, `crt_scanline_intensity=6`, `crt_fuzz_intensity=25`, `crt_vignette_intensity=12`, `crt_glow_intensity=63`, `crt_black_level=25`, `charset=standard`, `rom_version=v8.79`, `speed_regulated=true`, `joystick_enabled=false`, `onscreen_keyboard_model=deluxe`, `onscreen_keyboard_size=medium`, `keyboard_overrides` empty, `disk_a_path=disks/chomp.ccvf`, `disk_b_path=disks/life.ccvf`, `last_disk_dir` empty, `state_path` empty, `sound_enabled=true`, `sound_volume=50`. `theme` is an index from 0–9: Standard, Synthwave, Gruvbox, WarmRetro, Amber Terminal, Green Phosphor, Commodore 64, CGA, Solarized Dark and Nord; it is applied at startup. `charset=lowercase` selects the alternate font; `rom_version=v6.78` selects the older ROM and its 3-phase floppy stepper. `onscreen_keyboard_model` accepts `basic`, `enhanced` or `deluxe`; the on-screen keyboard panel's Model and Size combos update these values. `keyboard_overrides` stores custom host-key mappings; use Preferences → Keyboard to edit them. Settings are written on clean exit, not after every change. The older `crt_intensity` key is ignored in favour of the four per-layer intensity keys.
 
 The `sound_enabled` and `sound_volume` lines in `data/app.config` are legacy and unused; use the Sound menu, Preferences or `settings.config`.
 
@@ -168,7 +187,7 @@ Build outputs go to `build/`; `meson install` writes the runnable application to
 
 `meson test` runs eleven test executables (Memory, Intel8080, Smc5027, Tms5501, Crt, Floppy, Keyboard, Joystick, Compucolor, App and Replay). A separate build target runs `scripts/check_imports.py`, which rejects `#include` paths containing `..`.
 
-GitHub Actions runs the same build and test suite, plus `git diff --check`, on pushes and pull requests. The workflow builds the devcontainer image so CI uses the same SFML 3 toolchain as local development (`.github/workflows/ci.yml`).
+GitHub Actions runs the same build and test suite, plus `git diff --check`, on pushes and pull requests. The workflow builds the devcontainer image so CI uses the same GTK 3 toolchain as local development (`.github/workflows/ci.yml`).
 
 The deterministic save-state and input-replay workflow is documented in [`docs/REPLAY_PLAN.md`](docs/REPLAY_PLAN.md).
 

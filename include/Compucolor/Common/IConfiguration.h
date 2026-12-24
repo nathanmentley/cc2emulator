@@ -7,7 +7,7 @@
 
 namespace Compucolor::Common
 {
-    // Key/value application configuration. The SFML host reads plugin library
+    // Key/value application configuration. The GTK host reads plugin library
     // paths from app.config through this interface; user preferences are stored
     // separately by Settings.
     class IConfiguration: public Common::IPlugin {

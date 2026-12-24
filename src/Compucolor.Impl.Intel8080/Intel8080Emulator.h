@@ -42,6 +42,8 @@ namespace Compucolor::Impl::Intel8080
 
             void RegisterInterrupt(uint8_t opcode) override;
 
+            void CancelInterrupt(uint8_t opcode) override;
+
             bool IsInterruptPending() override;
 
             uint8_t GetPendingInterrupt() override;
