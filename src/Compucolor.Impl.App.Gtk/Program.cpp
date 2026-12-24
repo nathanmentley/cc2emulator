@@ -29,6 +29,8 @@ using Compucolor::Impl::App::Settings;
 using Compucolor::Impl::App::Gtk::HotkeyAction;
 using Compucolor::Impl::App::Gtk::IsAltKey;
 using Compucolor::Impl::App::Gtk::MatchHotkey;
+using Compucolor::Impl::App::Gtk::HostKeyOverride;
+using Compucolor::Impl::App::Gtk::KeyboardTranslator;
 using Compucolor::Impl::App::Gtk::Program;
 using Compucolor::Impl::App::Gtk::ThemeFromInt;
 
@@ -180,6 +182,7 @@ Program::Program(ProgramArguments arguments):
         _settings->GetInt("crt_vignette_intensity"),
         _settings->GetInt("crt_glow_intensity")
     );
+    _display->SetCrtBlackLevel(_settings->GetInt("crt_black_level"));
     _display->SetCrtLayers(
         _settings->GetBool("crt_scanlines"),
         _settings->GetBool("crt_fuzz"),
@@ -188,6 +191,7 @@ Program::Program(ProgramArguments arguments):
     );
 
     _gui->SetQuitHandler([this] {
+        _exiting = true;
         if (_application != nullptr)
         {
             g_application_quit(G_APPLICATION(_application));
@@ -196,6 +200,14 @@ Program::Program(ProgramArguments arguments):
     _gui->SetReplayHandlers(
         [this](const std::string& path) { StartReplayRecording(path); },
         [this] { StopReplayRecording(); }
+    );
+    _gui->SetKeyboardOverridesChanged([this] {
+        _keyboardOverrides = KeyboardTranslator::ParseOverrides(
+            _settings->GetString("keyboard_overrides")
+        );
+    });
+    _keyboardOverrides = KeyboardTranslator::ParseOverrides(
+        _settings->GetString("keyboard_overrides")
     );
     _gui->SetVirtualKeyHandler(
         [this](std::uint32_t source, EmulatedKey key, bool down) {
@@ -508,6 +520,25 @@ bool Program::ProcessKeyPress(
     // Host hotkeys and GUI navigation above this point still work.
     if (_replaySink->IsActive())
     {
+        return true;
+    }
+
+    const GdkModifierType modifiers =
+        KeyboardTranslator::RelevantModifiers(state);
+    const auto override = std::find_if(
+        _keyboardOverrides.begin(),
+        _keyboardOverrides.end(),
+        [keyval, modifiers](const HostKeyOverride& binding) {
+            return binding.keyval == keyval && binding.modifiers == modifiers;
+        }
+    );
+
+    if (override != _keyboardOverrides.end())
+    {
+        PressChord(
+            keycode,
+            KeyChord{override->target, override->targetShift}
+        );
         return true;
     }
 
@@ -854,7 +885,9 @@ void Program::ReleaseAllKeys() const
 
     // The panel's latched buttons must not stay highlighted after a focus
     // loss, replay transition or clean shutdown released the real keys.
-    _gui->ResetOnScreenKeyboardModifiers();
+    // GTK may already have destroyed child-window widgets during app shutdown;
+    // still release emulated keys, but don't update the on-screen labels then.
+    _gui->ResetOnScreenKeyboardModifiers(!_exiting);
 }
 
 void Program::DrainKeyQueue() const
@@ -1390,6 +1423,7 @@ int Program::Run()
     );
 
     _running = false;
+    _exiting = true;
 
     if (_housekeepingTimer != 0)
     {

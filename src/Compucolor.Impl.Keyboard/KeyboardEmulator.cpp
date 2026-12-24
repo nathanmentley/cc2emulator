@@ -148,6 +148,29 @@ uint8_t Compucolor::Impl::Keyboard::KeyboardEmulator::Read(uint8_t port)
 
     auto& observedRow = _observedScans[port];
     auto& pendingRow = _pendingReleaseScans[port];
+    bool waitForCharacterScan = false;
+
+    if (port == 16)
+    {
+        // A modifier release paired with a very short character tap must wait
+        // until that character's own row has been observed. The ROM can read
+        // modifier row 16 alongside unrelated matrix rows first.
+        for (std::size_t row = 0; row < 16 && !waitForCharacterScan; ++row)
+        {
+            const uint8_t rowValue = _kbMatrix[row].load(std::memory_order_relaxed);
+
+            for (std::size_t bit = 0; bit < 8; ++bit)
+            {
+                const uint8_t mask = static_cast<uint8_t>(1U << bit);
+                if ((rowValue & mask) == 0 &&
+                    _observedScans[row][bit] < DebounceScans)
+                {
+                    waitForCharacterScan = true;
+                    break;
+                }
+            }
+        }
+    }
 
     for (int bit = 0; bit < 8; ++bit)
     {
@@ -159,6 +182,11 @@ uint8_t Compucolor::Impl::Keyboard::KeyboardEmulator::Read(uint8_t port)
         }
 
         if (pendingRow[bit] == 0)
+        {
+            continue;
+        }
+
+        if (port == 16 && waitForCharacterScan)
         {
             continue;
         }
@@ -240,12 +268,30 @@ void Compucolor::Impl::Keyboard::KeyboardEmulator::OnKeyUp(Compucolor::Keyboard:
         return;
     }
 
-    // Row 16 holds modifiers. The ROM only samples that row while another key
-    // is pressed, so latching a modifier release would leave Shift/Ctrl stuck
-    // until the next key press and turn that key into its shifted code.
-    // Modifiers must therefore always be released immediately.
+    // Row 16 holds modifiers. A modifier used with a character must remain
+    // down until the ROM has had one combined character/modifier scan;
+    // otherwise a quick Shift+letter tap can be observed as unshifted.
+    // A standalone modifier still releases immediately so it cannot stick
+    // waiting for a row-16 scan that the ROM only performs with another key.
     if (row.value() == 16)
     {
+        bool anotherKeyDown = false;
+
+        for (std::size_t otherRow = 0; otherRow < 16; ++otherRow)
+        {
+            if (_kbMatrix[otherRow].load(std::memory_order_relaxed) != 0xFF)
+            {
+                anotherKeyDown = true;
+                break;
+            }
+        }
+
+        if (anotherKeyDown)
+        {
+            _pendingReleaseScans[row.value()][bit.value()] = DebounceScans;
+            return;
+        }
+
         _kbMatrix[row.value()].fetch_or(mask, std::memory_order_relaxed);
         _observedScans[row.value()][bit.value()] = 0;
         _pendingReleaseScans[row.value()][bit.value()] = 0;

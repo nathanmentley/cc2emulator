@@ -1,7 +1,16 @@
 #include "KeyboardTranslator.h"
 
+#include <algorithm>
+#include <exception>
+#include <sstream>
+#include <string>
+
+#include <Compucolor/App/Replay/ReplayKeyNames.h>
+
 namespace
 {
+    using Compucolor::Impl::App::Replay::ReplayKeyNames;
+
     // Map a shifted punctuation key value back to the unshifted key on the same
     // physical key. This mirrors the US layout used by the SFML host.
     guint BaseKeyval(const guint keyval)
@@ -221,4 +230,123 @@ std::optional<char> Compucolor::Impl::App::Gtk::KeyboardTranslator::ToAscii(
         case GDK_KEY_grave:      return shift ? '~' : '`';
         default:                 return std::nullopt;
     }
+}
+
+GdkModifierType
+Compucolor::Impl::App::Gtk::KeyboardTranslator::RelevantModifiers(
+    const GdkModifierType state
+)
+{
+    return static_cast<GdkModifierType>(
+        state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK | GDK_SUPER_MASK)
+    );
+}
+
+std::vector<Compucolor::Impl::App::Gtk::HostKeyOverride>
+Compucolor::Impl::App::Gtk::KeyboardTranslator::ParseOverrides(
+    const std::string& serialized
+)
+{
+    std::vector<HostKeyOverride> result;
+    std::istringstream records(serialized);
+    std::string record;
+
+    while (std::getline(records, record, ';'))
+    {
+        std::istringstream fields(record);
+        std::string keyvalText;
+        std::string modifiersText;
+        std::string targetText;
+        std::string shiftText;
+
+        if (!std::getline(fields, keyvalText, ',') ||
+            !std::getline(fields, modifiersText, ',') ||
+            !std::getline(fields, targetText, ',') ||
+            !std::getline(fields, shiftText, ','))
+        {
+            continue;
+        }
+
+        try
+        {
+            const unsigned long keyval = std::stoul(keyvalText);
+            const unsigned long modifiers = std::stoul(modifiersText);
+            const auto target = ReplayKeyNames::FromString(targetText);
+
+            if (keyval == 0 || keyval > G_MAXUINT || !target ||
+                (shiftText != "0" && shiftText != "1"))
+            {
+                continue;
+            }
+
+            HostKeyOverride binding{
+                static_cast<guint>(keyval),
+                RelevantModifiers(static_cast<GdkModifierType>(modifiers)),
+                target.value(),
+                shiftText == "1"
+            };
+
+            const auto existing = std::find_if(
+                result.begin(),
+                result.end(),
+                [&binding](const HostKeyOverride& candidate) {
+                    return candidate.keyval == binding.keyval &&
+                        candidate.modifiers == binding.modifiers;
+                }
+            );
+
+            if (existing == result.end())
+            {
+                result.push_back(binding);
+            }
+            else
+            {
+                *existing = binding;
+            }
+        }
+        catch (const std::exception&)
+        {
+            // Ignore malformed hand-edited entries and retain valid overrides.
+        }
+    }
+
+    return result;
+}
+
+std::string
+Compucolor::Impl::App::Gtk::KeyboardTranslator::SerializeOverrides(
+    const std::vector<HostKeyOverride>& overrides
+)
+{
+    std::ostringstream serialized;
+
+    for (const HostKeyOverride& binding : overrides)
+    {
+        serialized
+            << binding.keyval << ','
+            << static_cast<unsigned int>(RelevantModifiers(binding.modifiers)) << ','
+            << ReplayKeyNames::ToString(binding.target) << ','
+            << (binding.targetShift ? '1' : '0') << ';';
+    }
+
+    return serialized.str();
+}
+
+std::string
+Compucolor::Impl::App::Gtk::KeyboardTranslator::FormatHostKey(
+    const HostKeyOverride& binding
+)
+{
+    std::string label;
+
+    if (binding.modifiers & GDK_CONTROL_MASK)
+        label += "Ctrl+";
+    if (binding.modifiers & GDK_SHIFT_MASK)
+        label += "Shift+";
+    if (binding.modifiers & GDK_SUPER_MASK)
+        label += "Super+";
+
+    const char* name = gdk_keyval_name(binding.keyval);
+    label += name != nullptr ? name : "Unknown";
+    return label;
 }

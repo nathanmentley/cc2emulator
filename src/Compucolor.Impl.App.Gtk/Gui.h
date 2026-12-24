@@ -25,6 +25,7 @@
 
 #include "AudioOutput.h"
 #include "Display.h"
+#include "KeyboardTranslator.h"
 
 namespace Compucolor::Impl::App::Gtk
 {
@@ -63,6 +64,7 @@ namespace Compucolor::Impl::App::Gtk
                 std::function<void(const std::string&)> startRecording,
                 std::function<void()> stopRecording
             );
+            void SetKeyboardOverridesChanged(std::function<void()> handler);
 
             void SetReplayState(
                 bool recording,
@@ -102,6 +104,7 @@ namespace Compucolor::Impl::App::Gtk
             void SetCrtFuzzIntensity(int intensity);
             void SetCrtVignetteIntensity(int intensity);
             void SetCrtGlowIntensity(int intensity);
+            void SetCrtBlackLevelIntensity(int intensity);
 
             void OpenSaveStateBrowser();
             void OpenLoadStateBrowser();
@@ -117,7 +120,8 @@ namespace Compucolor::Impl::App::Gtk
             void ToggleOnScreenKeyboard();
             void SetOnScreenKeyboardModel(OnScreenKeyboardModel model);
             void SetOnScreenKeyboardSize(OnScreenKeyboardSize size);
-            void ResetOnScreenKeyboardModifiers();
+            // Skip label refresh when the host window has begun teardown.
+            void ResetOnScreenKeyboardModifiers(bool updateLabels = true);
             void ToggleTraceRecording();
             void ClearTraces();
             void ToggleCpuDebug();
@@ -174,6 +178,7 @@ namespace Compucolor::Impl::App::Gtk
 
             GSimpleActionGroup* _actionGroup = nullptr;
             GtkWidget* _menuBar = nullptr;
+            guint _menuFocusRestoreIdle = 0;
             GtkWidget* _contentBox = nullptr;
             GtkWidget* _diskPanel = nullptr;
             GtkWidget* _diskNameLabels[2] = {};
@@ -191,6 +196,19 @@ namespace Compucolor::Impl::App::Gtk
             std::map<Compucolor::Keyboard::CompucolorIIKey, GtkWidget*> _onScreenButtons;
             std::map<Compucolor::Keyboard::CompucolorIIKey, std::string> _onScreenLabels;
 
+            GtkWidget* _keyboardCaptureButton = nullptr;
+            GtkWidget* _keyboardCaptureCancelButton = nullptr;
+            GtkWidget* _keyboardTargetDrop = nullptr;
+            GtkWidget* _keyboardTargetShift = nullptr;
+            GtkWidget* _keyboardAddOverrideButton = nullptr;
+            GtkWidget* _keyboardResetOverridesButton = nullptr;
+            GtkWidget* _keyboardOverrideHint = nullptr;
+            GtkWidget* _keyboardOverrideList = nullptr;
+            std::vector<Compucolor::Keyboard::CompucolorIIKey> _keyboardTargetKeys;
+            std::optional<HostKeyOverride> _capturedHostKey;
+            bool _keyboardCaptureActive = false;
+            std::function<void()> _keyboardOverridesChanged;
+
             GtkWindow* _preferencesWindow = nullptr;
             GtkWidget* _prefFullscreen = nullptr;
             GtkWidget* _prefScale = nullptr;
@@ -205,6 +223,7 @@ namespace Compucolor::Impl::App::Gtk
             GtkWidget* _prefCrtFuzzIntensity = nullptr;
             GtkWidget* _prefCrtVignetteIntensity = nullptr;
             GtkWidget* _prefCrtGlowIntensity = nullptr;
+            GtkWidget* _prefCrtBlackLevelIntensity = nullptr;
             GtkWidget* _prefSoundEnabled = nullptr;
             GtkWidget* _prefSoundVolume = nullptr;
             GtkWidget* _prefCharset = nullptr;
@@ -287,6 +306,9 @@ namespace Compucolor::Impl::App::Gtk
             );
             static gboolean OnChildWindowClose(GtkWindow* window, gpointer userData);
             static gboolean OnStatusTimeout(gpointer userData);
+            static void OnMenuPopoverClosed(GtkPopover* popover, gpointer userData);
+            static gboolean OnMenuFocusRestore(gpointer userData);
+            void WatchMenuPopovers(GtkWidget* widget);
 
             void AddAction(const char* name, std::function<void()> handler);
             void AddToggleAction(
@@ -332,6 +354,10 @@ namespace Compucolor::Impl::App::Gtk
             void UpdateSmc5027Debug();
             void UpdateReplayDebug();
             void SyncPreferences();
+            void RefreshKeyboardOverrideList();
+            void SaveKeyboardOverrides(
+                const std::vector<HostKeyOverride>& overrides
+            );
 
             void ApplyMachineSettings();
             void ApplySoundSettings();
@@ -363,6 +389,19 @@ namespace Compucolor::Impl::App::Gtk
             static void OnPreferenceSpinChanged(GtkSpinButton* spin, gpointer userData);
             static void OnPreferenceDropChanged(GObject* object, GParamSpec* spec, gpointer userData);
             static void OnQuestionClicked(GtkButton* button, gpointer userData);
+            static void OnKeyboardCaptureClicked(GtkButton* button, gpointer userData);
+            static void OnKeyboardCaptureCancelClicked(GtkButton* button, gpointer userData);
+            static gboolean OnKeyboardCaptureKey(
+                GtkEventControllerKey* controller,
+                guint keyval,
+                guint keycode,
+                GdkModifierType state,
+                gpointer userData
+            );
+            static void OnKeyboardOverrideAddClicked(GtkButton* button, gpointer userData);
+            static void OnKeyboardOverrideResetClicked(GtkButton* button, gpointer userData);
+            static void OnKeyboardOverrideRemoveClicked(GtkButton* button, gpointer userData);
+            static void OnKeyboardTargetChanged(GObject* object, GParamSpec* spec, gpointer userData);
             static void OnMemoryGotoClicked(GtkButton* button, gpointer userData);
             static void OnMemoryApplyClicked(GtkButton* button, gpointer userData);
             static void OnCpuControlClicked(GtkButton* button, gpointer userData);

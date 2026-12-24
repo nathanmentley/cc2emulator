@@ -9,6 +9,7 @@ from ccvf import CCVFImage
 from filesystem import FCSFilesystem
 from sectors import SectorImage
 from textcodec import decode_text, encode_text
+from blank import BLANK_IMAGE
 
 
 def load_filesystem(path: str) -> FCSFilesystem:
@@ -16,6 +17,13 @@ def load_filesystem(path: str) -> FCSFilesystem:
     raw_image = CCVFImage.load(path)
     sector_image = SectorImage.from_ccvf(raw_image)
     return FCSFilesystem(sector_image)
+
+def command_new(path: str) -> int:
+
+    with open(path, "w") as file:
+        file.write(BLANK_IMAGE)
+
+    return 0
 
 
 def command_ls(path: str) -> int:
@@ -419,6 +427,12 @@ def main() -> int:
     )
     ls_parser.add_argument("image", help="CCVF image path")
 
+    new_parser = subparsers.add_parser(
+        "new",
+        help="Creates a blank FCS disk image",
+    )
+    new_parser.add_argument("image", help="CCVF image path")
+
     extract_parser = subparsers.add_parser(
         "extract",
         help="extract a file from an FCS disk image",
@@ -511,6 +525,9 @@ def main() -> int:
     )
 
     args = parser.parse_args()
+
+    if args.command == "new":
+        return command_new(args.image)
 
     if args.command == "ls":
         return command_ls(args.image)

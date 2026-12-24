@@ -11,12 +11,14 @@ namespace Compucolor::Impl::App
         bool vignette = true;
         bool glow = true;
 
-        // Each layer has its own 0-100 strength. The vignette mask must be
-        // rebuilt when vignetteIntensity changes.
+        // Each layer has its own 0-100 strength. Black level lifts only dark
+        // pixels in the processed frame; zero preserves true black. The
+        // vignette mask must be rebuilt when vignetteIntensity changes.
         int scanlineIntensity = 35;
         int fuzzIntensity = 35;
         int vignetteIntensity = 35;
         int glowIntensity = 35;
+        int blackLevelIntensity = 0;
 
         std::uint32_t noiseState = 0x9E3779B9u;
     };

@@ -523,8 +523,8 @@ class FCSFilesystem:
         name: str,
         data: bytes,
         *,
-        load_address: int = 0,
-        start_address: int = 0,
+        load_address: int = 0x82A0,
+        start_address: int = 0x82A0,
         protected: bool = False,
     ) -> FCSDirectoryEntry:
         """Write a new file into the image using contiguous free space.

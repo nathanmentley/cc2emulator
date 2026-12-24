@@ -23,6 +23,7 @@ Settings::Settings():
         {"state_path", ""},
         {"sound_enabled", "true"},
         {"sound_volume", "50"},
+        {"keyboard_overrides", ""},
         {"theme", "3"},
         {"crt_effects", "true"},
         {"crt_scanlines", "true"},
@@ -32,7 +33,8 @@ Settings::Settings():
         {"crt_scanline_intensity", "6"},
         {"crt_fuzz_intensity", "25"},
         {"crt_vignette_intensity", "12"},
-        {"crt_glow_intensity", "63"}
+        {"crt_glow_intensity", "63"},
+        {"crt_black_level", "25"}
     }
 {
 }

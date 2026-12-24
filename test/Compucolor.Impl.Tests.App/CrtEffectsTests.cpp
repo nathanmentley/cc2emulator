@@ -5,9 +5,9 @@
 
 #include "CrtEffects.h"
 
-using Compucolor::Impl::App::Sfml::ApplyCrtEffects;
-using Compucolor::Impl::App::Sfml::BuildCrtVignetteMask;
-using Compucolor::Impl::App::Sfml::CrtEffectSettings;
+using Compucolor::Impl::App::ApplyCrtEffects;
+using Compucolor::Impl::App::BuildCrtVignetteMask;
+using Compucolor::Impl::App::CrtEffectSettings;
 
 namespace
 {
@@ -55,6 +55,7 @@ namespace
         settings.fuzzIntensity = value;
         settings.vignetteIntensity = value;
         settings.glowIntensity = value;
+        settings.blackLevelIntensity = value;
     }
 
     void Apply(
@@ -236,6 +237,7 @@ TEST(CrtEffects, DisabledLayersAreSkipped) {
     settings.vignette = false;
     settings.glow = false;
     SetIntensities(settings, 100);
+    settings.blackLevelIntensity = 0;
     BuildCrtVignetteMask(mask.data(), Width, Height, settings.vignetteIntensity);
 
     //Act
@@ -243,6 +245,31 @@ TEST(CrtEffects, DisabledLayersAreSkipped) {
 
     //Assert
     EXPECT_EQ(target, source);
+}
+
+TEST(CrtEffects, BlackLevelLiftsNearBlackWithoutChangingWhite) {
+    //Arrange
+    Frame source = FilledFrame(0);
+    Frame target{};
+    CrtEffectSettings settings;
+    settings.scanlines = false;
+    settings.fuzz = false;
+    settings.vignette = false;
+    settings.glow = false;
+    settings.blackLevelIntensity = 25;
+
+    source[PixelIndex(1, 1)] = 0xFF;
+    source[PixelIndex(1, 1) + 1] = 0xFF;
+    source[PixelIndex(1, 1) + 2] = 0xFF;
+
+    //Act
+    Apply(source, target, settings);
+
+    //Assert: the processing output lifts the palette black a little, but the
+    //source frame stays black and full white remains full white.
+    EXPECT_EQ(source[PixelIndex(0, 0)], 0);
+    EXPECT_GT(target[PixelIndex(0, 0)], 0);
+    EXPECT_EQ(target[PixelIndex(1, 1)], 0xFF);
 }
 
 TEST(CrtEffects, AlphaRemainsOpaque) {

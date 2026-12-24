@@ -290,6 +290,18 @@ void Compucolor::Impl::Intel8080::Intel8080Emulator::RegisterInterrupt(uint8_t o
     Compucolor::Impl::Intel8080::i8080_interrupt(_cpu.get(), opcode);
 }
 
+void Compucolor::Impl::Intel8080::Intel8080Emulator::CancelInterrupt(
+    uint8_t opcode
+)
+{
+    // Only cancel the interrupt if it is still queued and matches
+    // the interrupt being acknowledged by the TMS5501.
+    if (_cpu->interrupt_pending && _cpu->interrupt_vector == opcode)
+    {
+        _cpu->interrupt_pending = false;
+    }
+}
+
 bool Compucolor::Impl::Intel8080::Intel8080Emulator::IsInterruptPending() {
     return i8080_is_interrupt_pending(_cpu.get());
 }

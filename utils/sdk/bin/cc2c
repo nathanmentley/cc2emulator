@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Compile C sources into a raw Compucolor II PRG payload."""
+
+from __future__ import annotations
+
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+SDK_ROOT = Path(__file__).resolve().parents[1]
+CRT0 = SDK_ROOT / "runtime" / "crt0.asm"
+# Only link SDK modules whose APIs are supported on the 8080 target. The
+# compiler's own CP/M stdio must not silently leak into CC2 programs.
+SUPPORTED_LIBRARY_SOURCES = (
+    "ctype.c",
+    "input.c",
+    "io.c",
+    "stdlib.c",
+    "string.c",
+    "timer.c",
+    "video.c",
+)
+runtime_files = []
+RUNTIME_CALL_RE = re.compile(
+    r"^\s*(?:call|jp)\s+(l_[A-Za-z0-9_]+)\b",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def inject_runtime_externs(contents: str) -> str:
+    # Find runtime helpers referenced by generated instructions.
+    symbols = sorted(set(RUNTIME_CALL_RE.findall(contents)))
+
+    # Avoid duplicating declarations already present.
+    declared = set(re.findall(
+        r"^\s*EXTERN\s+([A-Za-z_][A-Za-z0-9_]*)",
+        contents,
+        re.IGNORECASE | re.MULTILINE,
+    ))
+
+    missing = [symbol for symbol in symbols if symbol not in declared]
+
+    if not missing:
+        return contents
+
+    declarations = "".join(
+        f"        EXTERN  {symbol}\n"
+        for symbol in missing
+    )
+
+    return declarations + contents
+
+def find_tool(candidates: list[list[str]]) -> list[str]:
+    for candidate in candidates:
+        if shutil.which(candidate[0]):
+            return candidate
+    raise RuntimeError(
+        "Could not find the required tool. Tried: "
+        + ", ".join(" ".join(c) for c in candidates)
+    )
+
+
+def run(command: list[str]) -> None:
+    print("+", " ".join(command), file=sys.stderr)
+    subprocess.run(command, check=True)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Compile C sources into a Compucolor II PRG."
+    )
+    parser.add_argument("sources", nargs="+", type=Path)
+    parser.add_argument("-o", "--output", required=True, type=Path)
+    parser.add_argument(
+        "--zcc",
+        default=None,
+        help="zcc command (default: snap run z88dk.zcc)",
+    )
+    parser.add_argument(
+        "--assembler",
+        default="z88dk-z80asm",
+        help="z88dk-z80asm executable",
+    )
+    parser.add_argument(
+        "-I",
+        dest="include_dirs",
+        action="append",
+        type=Path,
+        default=[],
+        metavar="DIR",
+        help="Add a directory to the header search path",
+    )
+    parser.add_argument(
+        "--keep-temps",
+        action="store_true",
+        help="Preserve generated assembly and binary intermediates",
+    )
+    args = parser.parse_args()
+
+    user_sources = [source.resolve() for source in args.sources]
+
+    stdlib_sources = [
+        (SDK_ROOT / "lib" / name).resolve()
+        for name in SUPPORTED_LIBRARY_SOURCES
+    ]
+
+    sources = list(dict.fromkeys([
+        *user_sources,
+        *(source.resolve() for source in stdlib_sources),
+    ]))
+
+    for source in sources:
+        if not source.is_file():
+            parser.error(f"Source file does not exist: {source}")
+
+    include_dirs = [
+        SDK_ROOT / "include",
+        *(source.parent for source in sources),
+        *(path.resolve() for path in args.include_dirs),
+    ]
+
+    # Preserve order while removing duplicates.
+    include_dirs = list(dict.fromkeys(include_dirs))
+
+    if not CRT0.is_file():
+        parser.error(f"CC2 startup module not found: {CRT0}")
+
+    zcc = (
+        args.zcc.split()
+        if args.zcc
+        else ["snap", "run", "z88dk.zcc"]
+    )
+    assembler = shutil.which(args.assembler)
+    if not assembler:
+        parser.error(f"Assembler not found: {args.assembler}")
+
+    output = args.output.resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(
+        prefix=".cc2c-",
+        dir=SDK_ROOT.parent.parent,
+    ) as temp:
+        build_dir = Path(temp)
+        assembly_files: list[Path] = []
+
+        for index, source in enumerate(sources):
+            assembly = build_dir / f"module_{index}.asm"
+
+            run([
+                *zcc,
+                "+cpm",
+                "-clib=8080",
+                "-compiler=sccz80",
+                "-S",
+                str(source),
+                *[
+                    f"-I{directory}"
+                    for directory in include_dirs
+                ],
+                "-o",
+                str(assembly),
+            ])
+
+            if not assembly.is_file():
+                raise RuntimeError(
+                    f"Compiler did not produce assembly for {source}"
+                )
+
+            # The CP/M target injects this include, but our CC2 CRT0
+            # supplies startup. Remove the CP/M CRT include only.
+            contents = assembly.read_text(encoding="utf-8")
+            contents = "\n".join(
+                line
+                for line in contents.splitlines()
+                if line.strip() != 'INCLUDE "z80_crt0.hdr"'
+            ) + "\n"
+
+            contents = inject_runtime_externs(contents)
+
+            cc2_assembly = build_dir / f"module_{index}.cc2.asm"
+            cc2_assembly.write_text(contents, encoding="utf-8")
+            assembly_files.append(cc2_assembly)
+
+        binary = build_dir / "output.bin"
+        run([
+            assembler,
+            "-m=8080",
+            "-b",
+            f"-o={binary}",
+            str(CRT0),
+            *(str(path) for path in assembly_files),
+            *(str(path) for path in runtime_files),
+            "-L=/snap/z88dk/8794/share/z88dk/lib/clibs",
+            "-l=8080_opt",
+        ])
+
+        if not binary.is_file():
+            raise RuntimeError("Assembler did not produce an output binary.")
+
+        payload = binary.read_bytes()
+        if not payload:
+            raise RuntimeError("Assembler produced an empty binary.")
+
+        output.write_bytes(payload)
+
+        if args.keep_temps:
+            preserved = output.parent / f"{output.stem}.build"
+            preserved.mkdir(parents=True, exist_ok=True)
+
+            for path in build_dir.iterdir():
+                if path.is_file():
+                    shutil.copy2(path, preserved / path.name)
+
+            print(f"Preserved build files in {preserved}", file=sys.stderr)
+    print(f"Built {output} ({output.stat().st_size} bytes)")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except subprocess.CalledProcessError as exc:
+        print(f"Build failed (exit code {exc.returncode})", file=sys.stderr)
+        raise SystemExit(exc.returncode)
+    except RuntimeError as exc:
+        print(f"cc2c: error: {exc}", file=sys.stderr)
+        raise SystemExit(1)

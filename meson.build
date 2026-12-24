@@ -655,7 +655,6 @@ install_subdir(
 
 install_data(
     'data/cc2_emu.sh',
-    'data/cc2_emu2.sh',
     'data/cc2_replay.sh',
     install_dir: bindir,
     install_mode: 'rwxr-xr-x'

@@ -45,17 +45,18 @@ Tools for inspecting/extracting/verifying Compucolor FCS filesystem contents ins
 
 ### Scripts
 
-- `cli.py` - CLI for listing/extracting/verifying/modifying files.
+- `cc2fs` - CLI for listing/extracting/verifying/modifying files.
 - `filesystem.py`, `ccvf.py`, `sectors.py`, `textcodec.py` - supporting modules.
 
 ### Usage
 
 ```sh
-python3 utils/cc2fs/cli.py ls path/to/disk.ccvf
-python3 utils/cc2fs/cli.py extract path/to/disk.ccvf FILE.EXT
-python3 utils/cc2fs/cli.py put path/to/disk.ccvf ./local.bin NAME.TYP
-python3 utils/cc2fs/cli.py delete path/to/disk.ccvf FILE.EXT
-python3 utils/cc2fs/cli.py verify path/to/disk.ccvf
+utils/cc2fs/cc2fs new path/to/disk.ccvf
+utils/cc2fs/cc2fs ls path/to/disk.ccvf
+utils/cc2fs/cc2fs extract path/to/disk.ccvf FILE.EXT
+utils/cc2fs/cc2fs put path/to/disk.ccvf ./local.bin NAME.TYP
+utils/cc2fs/cc2fs delete path/to/disk.ccvf FILE.EXT
+utils/cc2fs/cc2fs verify path/to/disk.ccvf
 ```
 
 `put` and `delete` modify the `.ccvf` image in place. Write support is intentionally minimal: it assumes the common contiguous-free-space FCS layout and will refuse deletes that would create unsupported fragmented free space.
