@@ -187,9 +187,11 @@ Build outputs go to `build/`; `meson install` writes the runnable application to
 
 `meson test` runs eleven test executables (Memory, Intel8080, Smc5027, Tms5501, Crt, Floppy, Keyboard, Joystick, Compucolor, App and Replay). A separate build target runs `scripts/check_imports.py`, which rejects `#include` paths containing `..`.
 
-GitHub Actions runs the same build and test suite, plus `git diff --check`, on pushes and pull requests. The workflow builds the devcontainer image so CI uses the same GTK 3 toolchain as local development (`.github/workflows/ci.yml`).
+GitHub Actions runs the same build and test suite, plus `git diff --check`, on pushes and pull requests.
 
-The deterministic save-state and input-replay workflow is documented in [`docs/REPLAY_PLAN.md`](docs/REPLAY_PLAN.md).
+## C SDK
+
+A small C SDK for writing programs for the Compucolor II is available under `utils/sdk/`. See [utils/sdk/README.md](utils/sdk/README.md) for documentation. The workflow builds the devcontainer image so CI uses the same GTK 3 toolchain as local development (`.github/workflows/ci.yml`).
 
 ## Credits and references
 
